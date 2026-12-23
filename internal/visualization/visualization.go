@@ -2,6 +2,7 @@ package visualization
 
 import (
 	"fmt"
+	"math"
 	"strings"
 	"time"
 
@@ -66,7 +67,7 @@ func (v *Visualizer) GenerateWeekSVG(progress *tracker.WeekProgress) string {
   </defs>
   <rect width="%d" height="%d" fill="url(#bgGrad)" rx="10"/>
   <text x="%d" y="30" text-anchor="middle" font-size="18" font-weight="bold" fill="#2c3e50">Weekly Overview</text>
-  <text x="%d" y="55" text-anchor="middle" font-size="12" fill="#7f8c8d">%s - %s | Total: %.1f/38.5h</text>
+  <text x="%d" y="55" text-anchor="middle" font-size="12" fill="#7f8c8d">%s - %s | Total: %.1f/38.5h%s</text>
 
   <!-- Goal line -->
   <line x1="%d" y1="%d" x2="%d" y2="%d" stroke="#E74C3C" stroke-width="2" stroke-dasharray="5,5"/>
@@ -84,7 +85,7 @@ func (v *Visualizer) GenerateWeekSVG(progress *tracker.WeekProgress) string {
 		width, height, width, height,
 		width, height,
 		width/2,
-		width/2, progress.WeekStart.Format("Jan 2"), progress.WeekEnd.Format("Jan 2"), progress.TotalHours,
+		width/2, progress.WeekStart.Format("Jan 2"), progress.WeekEnd.Format("Jan 2"), progress.TotalHours, leaveLabel(progress.LeaveHours),
 		padding, height-padding-30, width-padding, height-padding-30,
 		width-padding+10, height-padding-35,
 		bars.String(),
@@ -128,7 +129,7 @@ func (v *Visualizer) GenerateMonthSVG(progress *tracker.MonthProgress) string {
   </defs>
   <rect width="%d" height="%d" fill="url(#bgGrad)" rx="10"/>
   <text x="%d" y="30" text-anchor="middle" font-size="18" font-weight="bold" fill="#2c3e50">Monthly Overview</text>
-  <text x="%d" y="55" text-anchor="middle" font-size="12" fill="#7f8c8d">%s | Total: %.1fh | Daily Avg: %.1fh</text>
+  <text x="%d" y="55" text-anchor="middle" font-size="12" fill="#7f8c8d">%s | Total: %.1fh | Daily Avg: %.1fh%s</text>
 
   <!-- Progress ring -->
   <circle cx="%d" cy="%d" r="60" fill="none" stroke="#E0E0E0" stroke-width="10"/>
@@ -142,7 +143,7 @@ func (v *Visualizer) GenerateMonthSVG(progress *tracker.MonthProgress) string {
 		width, height, width, height,
 		width, height,
 		width/2,
-		width/2, progress.Month.Format("January 2006"), progress.TotalHours, progress.DailyAverage,
+		width/2, progress.Month.Format("January 2006"), progress.TotalHours, progress.DailyAverage, leaveLabel(progress.LeaveHours),
 		width-100, 120,
 		width-100, 120,
 		2*3.14*60*progress.TotalHours/154, 2*3.14*60,
@@ -205,7 +206,7 @@ func (v *Visualizer) GenerateHTMLReport(dayProgress *tracker.DayProgress, weekPr
       <div class="progress-bar">
         <div class="progress-fill" style="width: %.1f%%"></div>
       </div>
-      <p style="color: #7f8c8d; text-align: center;">%.2f / 38.5 hours</p>
+      <p style="color: #7f8c8d; text-align: center;">%.2f / 38.5 hours%s</p>
     </div>
 
     <div class="card">
@@ -222,8 +223,8 @@ func (v *Visualizer) GenerateHTMLReport(dayProgress *tracker.DayProgress, weekPr
 		dayProgress.TotalHours,
 		weekProgress.TotalHours,
 		float64(weekProgress.DaysWorkedCount),
-		(weekProgress.TotalHours/38.5)*100,
-		weekProgress.TotalHours,
+		math.Min((weekProgress.TotalHours+weekProgress.CreditedLeaveHours)/38.5*100, 100),
+		weekProgress.TotalHours, leaveLabel(weekProgress.LeaveHours),
 		v.formatDailyRows(weekProgress),
 	)
 }
@@ -236,7 +237,11 @@ func (v *Visualizer) formatDailyRows(progress *tracker.WeekProgress) string {
 		day := progress.WeekStart.AddDate(0, 0, i)
 		dayKey := day.Format("2006-01-02")
 		hours := progress.DaysWorked[dayKey]
-		rows = append(rows, fmt.Sprintf("<tr><td>%s</td><td>%.2f hours</td></tr>", dayNames[i], hours))
+		leave := ""
+		for _, e := range progress.OnDay(day) {
+			leave += fmt.Sprintf(" + %.2f %s", e.Hours(), strings.ToLower(e.Type.Label()))
+		}
+		rows = append(rows, fmt.Sprintf("<tr><td>%s</td><td>%.2f hours%s</td></tr>", dayNames[i], hours, leave))
 	}
 
 	return strings.Join(rows, "\n")
@@ -260,4 +265,11 @@ func (v *Visualizer) generateGridLines(maxHours float64, height int, padding int
 			padding, y, width-padding, y))
 	}
 	return lines.String()
+}
+
+func leaveLabel(hours float64) string {
+	if hours == 0 {
+		return ""
+	}
+	return fmt.Sprintf(" | Leave: %.1fh", hours)
 }

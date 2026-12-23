@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"os"
 	"path/filepath"
 	"strconv"
 	"time"
@@ -46,8 +47,12 @@ var archiveAutoCmd = &cobra.Command{
 var archiveMonthCmd = &cobra.Command{
 	Use:   "month <YYYY-MM>",
 	Short: "Archive a specific month",
-	Long:  `Archive a specific month to markdown. Use format YYYY-MM (e.g., 2025-01).`,
-	Args:  cobra.ExactArgs(1),
+	Long: `Archive a specific month to markdown. Use format YYYY-MM (e.g., 2025-01).
+
+With --clean, its sessions are then removed from the database. Kairos asks before
+that, saves a copy
+of all your hours first and tells you how to go back.`,
+	Args: cobra.ExactArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {
 		// Parse YYYY-MM
 		t, err := time.Parse("2006-01", args[0])
@@ -59,17 +64,52 @@ var archiveMonthCmd = &cobra.Command{
 		historyPath := filepath.Join(filepath.Dir(cfg.DatabasePath), "history")
 		archiver := archive.New(db, historyPath, trackerService.WeeklyGoal())
 
-		err = archiver.ArchiveMonth(t.Year(), t.Month(), clean)
-		if err != nil {
+		if clean {
+			next := time.Date(t.Year(), t.Month()+1, 1, 0, 0, 0, 0, cfg.GetLocation())
+			if next.After(cfg.Now()) {
+				return fmt.Errorf("%s isn't over yet, so it can't be removed from the database", t.Format("January 2006"))
+			}
+			fmt.Printf("This saves %s as Markdown and then removes its sessions from the database.\n", t.Format("January 2006"))
+			if !confirmed(cmd, "Remove them?") {
+				return nil
+			}
+			return archiveAndClean(archiver, t, next)
+		}
+		if err := archiver.ArchiveMonth(t.Year(), t.Month(), false); err != nil {
 			return err
 		}
-
-		fmt.Printf("Archived %s to %s/%d-%02d.md\n", t.Format("January 2006"), historyPath, t.Year(), t.Month())
-		if clean {
-			fmt.Println("Database cleaned for this month")
-		}
+		fmt.Printf("Archived %s to %s\n", t.Format("January 2006"), archivePath(historyPath, t))
 		return nil
 	},
+}
+
+func archivePath(historyPath string, month time.Time) string {
+	return filepath.Join(historyPath, month.Format("2006-01")+".md")
+}
+
+func archiveAndClean(archiver *archive.Archiver, month, next time.Time) error {
+	// Worked out while the sessions are still there, because without them the
+	// month would count as minus hours. Saved only once they are gone.
+	carry, err := trackerService.CarriedBalance(next.AddDate(0, -1, 0), next)
+	if err != nil {
+		return err
+	}
+	copied, err := backups.Before("clean-"+month.Format("2006-01"), cfg.Now())
+	if err != nil {
+		return err
+	}
+	if err := archiver.ArchiveMonth(month.Year(), month.Month(), true); err != nil {
+		os.Remove(copied) // nothing was removed
+		return err
+	}
+	if err := carry(); err != nil {
+		return fmt.Errorf("the overtime balance wasn't updated: %w. To go back: kairos backup restore \"%s\"", err, copied)
+	}
+	historyPath := filepath.Join(filepath.Dir(cfg.DatabasePath), "history")
+	fmt.Printf("Archived %s to %s\n", month.Format("January 2006"), archivePath(historyPath, month))
+	fmt.Println("Its sessions are no longer in the database. Leave stays, and the overtime balance is unchanged.")
+	printUndo(copied)
+	return nil
 }
 
 var archiveListCmd = &cobra.Command{
@@ -129,9 +169,10 @@ var historyCmd = &cobra.Command{
 		monthsBack := 3
 		if len(args) > 0 {
 			n, err := strconv.Atoi(args[0])
-			if err == nil && n > 0 {
-				monthsBack = n
+			if err != nil || n < 1 {
+				return fmt.Errorf("%q is not a number of months", args[0])
 			}
+			monthsBack = n
 		}
 
 		historyPath := filepath.Join(filepath.Dir(cfg.DatabasePath), "history")
@@ -158,5 +199,6 @@ func init() {
 	archiveCmd.AddCommand(archiveListCmd)
 	archiveCmd.AddCommand(archiveShowCmd)
 
-	archiveMonthCmd.Flags().Bool("clean", false, "Remove archived data from database")
+	addConfirmFlags(archiveMonthCmd)
+	archiveMonthCmd.Flags().Bool("clean", false, "Remove the archived sessions from the database (saves a copy first)")
 }

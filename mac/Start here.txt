@@ -1,0 +1,19 @@
+Kairos for Mac
+
+You need macOS 13 or later, and Chrome or Edge (version 123 or later). Safari doesn't work.
+
+1. Double-click "Install Kairos.command".
+   macOS says that it can't check the file, because Kairos isn't registered with
+   Apple. Click Done. Then open System Settings, Privacy & Security, scroll down
+   to "Install Kairos.command" and click Open Anyway.
+
+2. The browser opens and shows how to add Kairos there. This is needed only once.
+
+Your hours come from another computer? In Kairos, open the dashboard, then Move
+data, and choose the file you exported there. It ends in .kairos.
+
+You can delete this folder afterwards. To update later, do step 1 with the new
+download. Your hours stay.
+
+If step 1 doesn't work: open the app Terminal, type  sh  and a space, drag the file
+setup.sh from this folder into the window, and press Enter.

@@ -1,0 +1,1 @@
+An installer put Kairos here. This file tells Kairos to keep your hours in your own folder, not next to the program.

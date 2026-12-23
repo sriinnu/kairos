@@ -1,0 +1,426 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="color-scheme" content="light dark">
+  <title>Kairos</title>
+  <link rel="stylesheet" href="themes.css">
+  <link rel="stylesheet" href="popup.css">
+  <link rel="stylesheet" href="setup.css">
+  <script src="themes.js"></script>
+</head>
+<body>
+  <nav id="nav" aria-label="Kairos" hidden>
+    <button type="button" data-view="now" aria-current="page">Today</button>
+    <button type="button" data-view="days">Days</button>
+    <button type="button" data-view="totals">Totals</button>
+    <button type="button" data-view="settings">Settings</button>
+    <button type="button" id="open-dashboard" aria-label="Open dashboard" data-tip="Open dashboard">
+      <svg viewBox="0 0 16 16"><path d="M2.5 13.5v-4M6.2 13.5v-7M9.8 13.5v-5M13.5 13.5v-11"/></svg>
+    </button>
+  </nav>
+
+  <main id="now" hidden>
+    <div id="question" role="group" aria-labelledby="question-title" hidden>
+      <strong id="question-title"></strong>
+      <p id="question-text"></p>
+      <div id="question-answers"></div>
+    </div>
+    <form id="clock">
+      <div class="line">
+        <p id="state"></p>
+        <button id="start-edit" type="button" class="link">Change start</button>
+      </div>
+      <div id="project-line" class="line">
+        <strong id="project-name"></strong>
+        <button id="project-switch" type="button" class="link">Switch project</button>
+      </div>
+      <div id="project-row" hidden>
+        <label for="project">Project or client</label>
+        <input id="project" type="text" maxlength="100" list="projects" autocomplete="off">
+        <div id="project-buttons" class="pair">
+          <button id="project-now" type="button" class="secondary">From now on</button>
+          <button id="project-whole" type="button" class="secondary"></button>
+        </div>
+      </div>
+      <div id="start-row" class="line" hidden>
+        <label for="start">Started at</label>
+        <span class="with-button">
+          <input id="start" class="time" type="text" inputmode="numeric" placeholder="hh:mm" autocomplete="off">
+          <button id="start-save" type="button" class="secondary">Save</button>
+        </span>
+      </div>
+      <div class="line">
+        <p id="today" class="figure"></p>
+        <p id="clock-now" class="muted"></p>
+      </div>
+      <p id="today-note"></p>
+      <p id="today-parts" class="muted"></p>
+      <p id="limit-hint" class="muted" hidden></p>
+      <div id="today-strip" class="strip"></div>
+
+      <div id="break-buttons" class="pair">
+        <button type="button" class="secondary" data-break="lunch">Start lunch</button>
+        <button type="button" class="secondary" data-break="break">Take a break</button>
+      </div>
+      <div id="lunch-row" class="line">
+        <label for="lunch" id="lunch-label"></label>
+        <span class="stepper">
+          <button type="button" data-step="-15" aria-label="15 minutes less lunch">−</button>
+          <input id="lunch" type="number" min="0" max="600" required>
+          <span aria-hidden="true">min</span>
+          <button type="button" data-step="15" aria-label="15 minutes more lunch">+</button>
+        </span>
+      </div>
+      <div id="at-row" class="line" hidden>
+        <label for="at" id="at-label"></label>
+        <input id="at" class="time" type="text" inputmode="numeric" placeholder="hh:mm" autocomplete="off">
+      </div>
+
+      <button id="back" type="button" class="primary">Back to work</button>
+      <button id="submit" type="submit"></button>
+      <div class="links">
+        <button id="at-toggle" type="button" class="link"></button>
+        <button id="missed-break" type="button" class="link">Forgot a break?</button>
+        <button id="project-add" type="button" class="link">Add project</button>
+      </div>
+    </form>
+
+    <section>
+      <header class="line">
+        <h2>This week</h2>
+        <p><strong id="week"></strong> of <span id="goal"></span></p>
+      </header>
+      <div id="week-meter" class="meter" aria-hidden="true"><i></i></div>
+      <div id="now-week" class="week"></div>
+      <dl id="now-plan" class="plan"></dl>
+      <p id="backup-problem" class="muted" hidden></p>
+      <p id="balance" class="line" tabindex="0"><span>Overtime balance</span> <strong></strong></p>
+    </section>
+  </main>
+
+  <main id="days" hidden>
+    <header class="pager">
+      <button type="button" id="week-previous" aria-label="Previous week">
+        <svg viewBox="0 0 16 16"><path d="M10 3 5 8l5 5"/></svg>
+      </button>
+      <button type="button" id="pick-date" title="Choose a date"></button>
+      <input id="date" type="date" tabindex="-1" aria-hidden="true">
+      <button type="button" id="week-next" aria-label="Next week">
+        <svg viewBox="0 0 16 16"><path d="m6 3 5 5-5 5"/></svg>
+      </button>
+    </header>
+    <div id="days-week" class="week"></div>
+    <dl id="days-plan" class="plan"></dl>
+
+    <section>
+      <header class="line">
+        <h2 id="day-label"></h2>
+        <strong id="day-worked"></strong>
+      </header>
+      <div id="day-view">
+        <div id="day-strip" class="strip"></div>
+        <ul id="entries"></ul>
+        <div class="pair">
+          <button type="button" id="add-work">Add work</button>
+          <button type="button" id="add-leave">Add day off</button>
+        </div>
+      </div>
+
+      <form id="work-form" hidden>
+        <div class="pair">
+          <label>Start <input id="work-start" class="time" type="text" inputmode="numeric" placeholder="hh:mm" autocomplete="off" required></label>
+          <label>End <input id="work-end" class="time" type="text" inputmode="numeric" placeholder="hh:mm" autocomplete="off"></label>
+        </div>
+        <div id="work-lunch-row" class="line">
+          <label for="work-lunch">Lunch</label>
+          <span class="stepper">
+            <button type="button" data-step="-15" aria-label="15 minutes less lunch">−</button>
+            <input id="work-lunch" type="number" min="0" max="600" required>
+            <span aria-hidden="true">min</span>
+            <button type="button" data-step="15" aria-label="15 minutes more lunch">+</button>
+          </span>
+        </div>
+        <div id="work-breaks">
+          <h3>Breaks</h3>
+          <ul id="break-list"></ul>
+          <div class="with-button">
+            <input id="break-start" class="time" type="text" inputmode="numeric" placeholder="from" aria-label="Break from" autocomplete="off">
+            <input id="break-end" class="time" type="text" inputmode="numeric" placeholder="to" aria-label="Break to" autocomplete="off">
+            <button id="break-add" type="button" class="secondary">Add break</button>
+          </div>
+        </div>
+        <label>Project or client <input id="work-project" type="text" maxlength="100" list="projects" placeholder="Optional" autocomplete="off"></label>
+        <label>Note <input id="work-note" type="text" maxlength="500" placeholder="Optional"></label>
+        <button type="submit" class="primary" id="work-save"></button>
+        <div class="line">
+          <button type="button" class="link" data-cancel>Cancel</button>
+          <button type="button" class="link danger" id="work-delete">Delete entry</button>
+        </div>
+      </form>
+
+      <form id="leave-form" hidden>
+        <fieldset class="segments" id="leave-types">
+          <legend>Type</legend>
+        </fieldset>
+        <p id="leave-hint" class="muted"></p>
+        <div id="holiday-fields" hidden>
+          <label>Name <input id="holiday-name" type="text" maxlength="100" list="festivals" placeholder="Diwali, company day" autocomplete="off" required></label>
+          <datalist id="festivals"></datalist>
+          <label>Date <input id="holiday-date" type="date" required></label>
+          <fieldset class="segments">
+            <legend>Free</legend>
+            <label><input type="radio" name="free" value="1" checked><span>Whole day</span></label>
+            <label><input type="radio" name="free" value="0.5"><span>Half a day</span></label>
+          </fieldset>
+          <div class="line">
+            <label for="holiday-yearly">Every year on this date</label>
+            <input id="holiday-yearly" class="switch" type="checkbox" role="switch">
+          </div>
+        </div>
+        <fieldset class="segments" id="leave-length">
+          <legend>Length</legend>
+          <label><input type="radio" name="span" value="days" checked><span>Full days</span></label>
+          <label><input type="radio" name="span" value="hours"><span>Some hours</span></label>
+        </fieldset>
+        <label id="until-row">Last day <input id="leave-until" type="date" required></label>
+        <div id="hours-row" class="trio" hidden>
+          <label>Hours <input id="leave-hours" type="number" min="0.25" max="24" step="0.25" value="2" disabled required></label>
+          <label>or from <input id="leave-start" class="time" type="text" inputmode="numeric" placeholder="hh:mm" autocomplete="off" disabled></label>
+          <label>to <input id="leave-end" class="time" type="text" inputmode="numeric" placeholder="hh:mm" autocomplete="off" disabled></label>
+        </div>
+        <label id="leave-note-row">Note <input id="leave-note" type="text" maxlength="500" placeholder="Optional"></label>
+        <button type="submit" class="primary" id="leave-save">Save leave</button>
+        <button type="button" class="link" data-cancel>Cancel</button>
+      </form>
+    </section>
+  </main>
+
+  <main id="totals" hidden>
+    <fieldset class="segments" id="unit">
+      <legend class="hidden">Period</legend>
+      <label><input type="radio" name="unit" value="week" checked><span>Week</span></label>
+      <label><input type="radio" name="unit" value="month"><span>Month</span></label>
+      <label><input type="radio" name="unit" value="year"><span>Year</span></label>
+    </fieldset>
+    <header class="pager">
+      <button type="button" id="period-previous" aria-label="Previous period">
+        <svg viewBox="0 0 16 16"><path d="M10 3 5 8l5 5"/></svg>
+      </button>
+      <h2 id="period-label"></h2>
+      <button type="button" id="period-next" aria-label="Next period">
+        <svg viewBox="0 0 16 16"><path d="m6 3 5 5-5 5"/></svg>
+      </button>
+    </header>
+    <p id="period-worked" class="figure"></p>
+    <p id="period-note" class="muted"></p>
+    <dl id="period-overtime">
+      <div><dt id="period-change-label"></dt><dd id="period-change"></dd></div>
+      <div><dt id="period-balance-label"></dt><dd id="period-balance"></dd></div>
+    </dl>
+    <table id="breakdown" class="breakdown">
+      <thead><tr><th scope="col">Period</th><td></td><th scope="col">Worked</th><th scope="col">Leave</th></tr></thead>
+      <tbody></tbody>
+    </table>
+    <ul id="period-leave"></ul>
+    <table id="period-projects" class="breakdown">
+      <thead><tr><th scope="col">Project</th><td></td><th scope="col">Worked</th><th scope="col">Share</th></tr></thead>
+      <tbody></tbody>
+    </table>
+    <button type="button" id="download" class="primary">Save as Markdown</button>
+  </main>
+
+  <main id="settings" hidden>
+    <fieldset class="segments" id="theme">
+      <legend>Colors</legend>
+      <label><input type="radio" name="theme" value="light dark" checked><span>System</span></label>
+      <label><input type="radio" name="theme" value="light"><span>Light</span></label>
+      <label><input type="radio" name="theme" value="dark"><span>Dark</span></label>
+    </fieldset>
+    <fieldset id="palette">
+      <legend>Palette</legend>
+    </fieldset>
+    <div class="line" id="panel-row">
+      <label for="light-panel">Light top area</label>
+      <input id="light-panel" class="switch" type="checkbox" role="switch">
+    </div>
+    <div id="country-settings">
+      <h2>Country and holidays</h2>
+      <div class="line">
+        <label for="country">Country</label>
+        <select id="country"></select>
+      </div>
+      <div class="line" id="region-row">
+        <label for="region">Region</label>
+        <select id="region"></select>
+      </div>
+      <div class="line">
+        <label for="first-day">Week starts on</label>
+        <select id="first-day"></select>
+      </div>
+      <div class="line">
+        <label for="hours12">Time</label>
+        <select id="hours12"><option value="">17:30</option><option value="12">5:30 PM</option></select>
+      </div>
+      <button type="button" id="usual-hours" class="link"></button>
+      <details id="holiday-list">
+        <summary></summary>
+        <div class="pager">
+          <button type="button" id="year-previous" aria-label="Previous year">
+            <svg viewBox="0 0 16 16"><path d="M10 3 5 8l5 5"/></svg>
+          </button>
+          <strong id="holiday-year"></strong>
+          <button type="button" id="year-next" aria-label="Next year">
+            <svg viewBox="0 0 16 16"><path d="m6 3 5 5-5 5"/></svg>
+          </button>
+        </div>
+        <ul></ul>
+        <p class="muted">Switch a holiday off if you work that day. Add your own festivals in Days, with Add day off.</p>
+      </details>
+    </div>
+
+    <form id="settings-form">
+      <h2>Hours and lunch</h2>
+      <div id="same-hours">
+        <div class="line">
+          <label for="weekly">Hours per week</label>
+          <input id="weekly" type="number" min="0.25" max="168" step="any" required>
+        </div>
+        <div class="line">
+          <label for="daily">Monday to Thursday, per day</label>
+          <input id="daily" type="number" min="0" max="24" step="any" required>
+        </div>
+        <div class="line">
+          <span>Friday</span>
+          <strong id="friday"></strong>
+        </div>
+        <label class="line">Lunch Monday to Thursday <input id="lunch-days" class="switch" type="checkbox" role="switch"></label>
+        <label class="line">Lunch on Friday <input id="lunch-friday" class="switch" type="checkbox" role="switch"></label>
+      </div>
+      <table id="each-day" hidden>
+        <thead><tr><th scope="col">Day</th><th scope="col">Hours</th><th scope="col">Lunch</th></tr></thead>
+        <tbody></tbody>
+        <tfoot><tr><td>Week</td><td><strong id="week-hours"></strong></td><td></td></tr></tfoot>
+      </table>
+      <button type="button" id="each-day-toggle" class="link"></button>
+      <div class="line">
+        <span>Lunch time</span>
+        <span class="range">
+          <input id="lunch-start" class="time" type="text" inputmode="numeric" placeholder="from" aria-label="Lunch from" autocomplete="off" required>
+          to
+          <input id="lunch-end" class="time" type="text" inputmode="numeric" placeholder="to" aria-label="Lunch to" autocomplete="off" required>
+        </span>
+      </div>
+      <p class="muted">Lunch is taken off at that time even if you don't clock it. Other breaks come on top.</p>
+      <div class="line">
+        <label for="settings-from">These hours apply from</label>
+        <input id="settings-from" type="date" required>
+      </div>
+      <p class="muted">Days before that keep the hours they had.</p>
+      <button type="submit" class="primary" id="settings-save">Save</button>
+    </form>
+
+    <form id="balance-form">
+      <h2>Overtime</h2>
+      <div class="line">
+        <label for="balance-since">Count from</label>
+        <input id="balance-since" type="date" required>
+      </div>
+      <div class="line">
+        <label for="balance-opening">Hours from before</label>
+        <input id="balance-opening" type="text" placeholder="+12:30" autocomplete="off">
+      </div>
+      <p class="muted">Work days with nothing recorded count as minus, so start on a day from which your entries are complete.</p>
+      <button type="submit" class="secondary" id="balance-save">Save</button>
+    </form>
+
+    <div id="leave-settings">
+      <h2>Leave accounts</h2>
+      <p class="muted">See how many hours of vacation or other leave you have left, and add your own kinds of leave.</p>
+      <a href="accounts.html" target="_blank" class="link">Open leave accounts</a>
+    </div>
+
+    <div id="project-settings">
+      <h2>Projects and clients</h2>
+      <ul></ul>
+      <p class="muted">Two projects with the same name become one. An empty name removes the project from its entries.</p>
+    </div>
+
+    <form id="backup-form">
+      <h2>Backup</h2>
+      <p id="backup-state"></p>
+      <label>Second folder, such as OneDrive <input id="backup-folder" type="text" placeholder="Optional" autocomplete="off" spellcheck="false"></label>
+      <div class="pair">
+        <button type="submit" class="secondary" id="backup-save">Save folder</button>
+        <button type="button" class="secondary" id="backup-now">Back up now</button>
+      </div>
+      <p class="muted">Kairos copies your hours every day. It keeps 14 days and one copy a month for a year.</p>
+      <a href="move.html" target="_blank" class="link">Move to another computer</a>
+    </form>
+
+    <div id="reminders">
+      <h2>Reminders</h2>
+      <label class="line">When you can leave <input class="switch" type="checkbox" role="switch" name="leave"></label>
+      <label class="line">When you forgot to start <input class="switch" type="checkbox" role="switch" name="start"></label>
+      <label class="line">When you forgot to end <input class="switch" type="checkbox" role="switch" name="end"></label>
+      <label class="line">Near a work time limit <input class="switch" type="checkbox" role="switch" name="limit"></label>
+      <label class="line">Ask about time away <input class="switch" type="checkbox" role="switch" name="away"></label>
+      <p class="muted">Kairos notices when this computer is locked, asleep or not used, and asks if that was a break or the end of work. It never changes hours by itself. Only the times are kept, only on this computer, and they are deleted when you switch this off.</p>
+      <p class="muted">The browser has to be open for these.</p>
+      <a href="limits.html" target="_blank" class="link">Work time limits</a>
+    </div>
+  </main>
+
+  <footer id="about" hidden>
+    Made by <a href="https://github.com/sriinnu" target="_blank" rel="noopener">Sriinnu</a>
+    · <a href="https://github.com/sriinnu/kairos" target="_blank" rel="noopener">Kairos on GitHub</a>
+    · <span id="version"></span>
+  </footer>
+
+  <main id="welcome" hidden>
+    <form id="welcome-form">
+      <h2>Where do you work?</h2>
+      <p class="muted">This fills in public holidays and common hours. Your contract decides, and you can change everything later in Settings.</p>
+      <div class="line">
+        <label for="new-country">Country</label>
+        <select id="new-country"></select>
+      </div>
+      <div class="line" id="new-region-row">
+        <label for="new-region">Region</label>
+        <select id="new-region"></select>
+      </div>
+      <div class="line">
+        <label for="new-weekly">Hours per week</label>
+        <input id="new-weekly" type="number" min="0.25" max="168" step="any" required>
+      </div>
+      <fieldset id="new-days">
+        <legend>Work days</legend>
+      </fieldset>
+      <div class="line">
+        <label for="new-lunch">Lunch that isn't paid</label>
+        <span class="stepper">
+          <button type="button" data-step="-15" aria-label="15 minutes less lunch">−</button>
+          <input id="new-lunch" type="number" min="0" max="240" required>
+          <span aria-hidden="true">min</span>
+          <button type="button" data-step="15" aria-label="15 minutes more lunch">+</button>
+        </span>
+      </div>
+      <button type="submit" class="primary">Continue</button>
+      <p class="muted">Kairos is already on another computer? <a href="move.html" target="_blank" class="link">Move your data</a></p>
+    </form>
+  </main>
+
+  <main id="setup" hidden></main>
+
+  <datalist id="projects"></datalist>
+  <p id="error" role="alert"></p>
+  <div id="tip" role="tooltip" hidden></div>
+  <script src="setup.js"></script>
+  <script src="clock.js"></script>
+  <script src="confirm.js"></script>
+  <script src="limits.js"></script>
+  <script src="reminders.js"></script>
+  <script src="countries.js"></script>
+  <script src="popup.js"></script>
+</body>
+</html>

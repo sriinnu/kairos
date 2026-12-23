@@ -6,13 +6,14 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"math"
 	"os"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/kairos/internal/ai"
-	"github.com/kairos/internal/config"
+	"github.com/kairos/internal/report"
 	"github.com/kairos/internal/storage"
 	"github.com/kairos/internal/tracker"
 	"github.com/kairos/internal/work"
@@ -25,6 +26,11 @@ var clockinCmd = &cobra.Command{
 	Short:   "Start a work session",
 	Long:    `Clock in to start tracking your work hours. Optionally add a note or override time with -t.`,
 	RunE: func(cmd *cobra.Command, args []string) error {
+		// Checked before an earlier session is closed below
+		timeStr, err := timeFlag(cmd, "time")
+		if err != nil {
+			return err
+		}
 		active, err := trackerService.GetActiveSession()
 		if err != nil {
 			return err
@@ -51,13 +57,12 @@ var clockinCmd = &cobra.Command{
 					continue
 				}
 
-				breakMinutes := work.GetBreakMinutesForDay(active.StartTime)
-				updated, err := trackerService.ClockOutWithTime(active.ID, breakMinutes, "", timeStr)
+				updated, err := trackerService.ClockOutWithTime(active.ID, tracker.AutoBreak, "", timeStr)
 				if err != nil {
 					return err
 				}
 				fmt.Printf("Closed previous session at %s | Break: %dmin\n",
-					updated.EndTime.Format("15:04"), breakMinutes)
+					updated.EndTime.Format("15:04"), updated.BreakMinutes)
 				break
 			}
 		}
@@ -65,9 +70,11 @@ var clockinCmd = &cobra.Command{
 		// Join all args as note (don't skip colons - notes can contain them)
 		note := strings.Join(args, " ")
 
-		timeStr, _ := cmd.Flags().GetString("time")
 		session, err := trackerService.ClockInWithTime(note, timeStr)
 		if err != nil {
+			return err
+		}
+		if err := setProject(cmd, session.ID); err != nil {
 			return err
 		}
 
@@ -84,8 +91,9 @@ var clockoutCmd = &cobra.Command{
 	Aliases: []string{"out", "co"},
 	Short:   "End current work session",
 	Long: `Clock out to end your current work session.
-Break time defaults based on day (30 min Mon-Thu, 0 on Friday).
-Override with argument or use -b flag.`,
+The lunch from your settings is taken off from 12:00 on, so not if you leave earlier
+(30 min Mon-Thu, 0 on Friday unless you changed it). Breaks taken in the browser
+extension come on top. Override lunch with an argument or the -b flag.`,
 	Args: cobra.MaximumNArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {
 		session, err := trackerService.GetActiveSession()
@@ -96,8 +104,8 @@ Override with argument or use -b flag.`,
 			return fmt.Errorf("no active session found")
 		}
 
-		// Default break based on the session's start day
-		breakMinutes := work.GetBreakMinutesForDay(session.StartTime)
+		// The lunch from the settings, unless the day already had it
+		breakMinutes := tracker.AutoBreak
 
 		// Override from flag first
 		if cmd.Flags().Changed("break") {
@@ -110,17 +118,23 @@ Override with argument or use -b flag.`,
 			}
 			breakMinutes = parsed
 		}
+		if breakMinutes < 0 && breakMinutes != tracker.AutoBreak {
+			return fmt.Errorf("invalid break minutes: %d", breakMinutes)
+		}
 
 		// Handle time override
-		timeStr, _ := cmd.Flags().GetString("time")
+		timeStr, err := timeFlag(cmd, "time")
+		if err != nil {
+			return err
+		}
 		updated, err := trackerService.ClockOutWithTime(session.ID, breakMinutes, "", timeStr)
 		if err != nil {
 			return err
 		}
 
 		duration := updated.EndTime.Sub(updated.StartTime)
-		hours := duration.Hours() - float64(breakMinutes)/60.0
-		fmt.Printf("Clocked out: %s | Duration: %.2fh | Break: %dmin\n", updated.EndTime.Format("15:04"), hours, breakMinutes)
+		hours := duration.Hours() - float64(updated.BreakMinutes)/60.0
+		fmt.Printf("Clocked out: %s | Duration: %.2fh | Break: %dmin\n", updated.EndTime.Format("15:04"), hours, updated.BreakMinutes)
 		return nil
 	},
 }
@@ -145,11 +159,11 @@ var statusCmd = &cobra.Command{
 			elapsed := time.Since(active.StartTime)
 			h := int(elapsed.Hours())
 			m := int(elapsed.Minutes()) % 60
-			fmt.Printf("Today: %s | Hours worked: %.2f | Status: Currently working | Clocked in: %s (%dh %dm elapsed)\n",
-				progress.Date.Format("Monday, Jan 2"), progress.TotalHours, active.StartTime.Format("15:04"), h, m)
+			fmt.Printf("Today: %s | Hours worked: %.2f | Status: Currently working | Clocked in: %s (%dh %dm elapsed)%s\n",
+				progress.Date.Format("Monday, Jan 2"), progress.TotalHours, active.StartTime.Format("15:04"), h, m, leaveSuffix(progress.Leave))
 		} else {
-			fmt.Printf("Today: %s | Hours worked: %.2f | Status: Not clocked in\n",
-				progress.Date.Format("Monday, Jan 2"), progress.TotalHours)
+			fmt.Printf("Today: %s | Hours worked: %.2f | Status: Not clocked in%s\n",
+				progress.Date.Format("Monday, Jan 2"), progress.TotalHours, leaveSuffix(progress.Leave))
 		}
 
 		return nil
@@ -184,6 +198,9 @@ var weekCmd = &cobra.Command{
 				if parseErr != nil {
 					return fmt.Errorf("invalid date format: %s (use YYYY-MM-DD)", args[0])
 				}
+				if t.Year() == 0 { // the date was given without a year
+					t = time.Date(cfg.Now().Year(), t.Month(), t.Day(), 0, 0, 0, 0, loc)
+				}
 			}
 			progress, err = trackerService.GetWeekProgressForDate(t)
 		}
@@ -194,14 +211,29 @@ var weekCmd = &cobra.Command{
 
 		// Summary row
 		var summary string
-		if progress.RemainingHours > 0 {
+		if math.Abs(progress.RemainingHours) < 0.005 {
+			summary = "Goal reached"
+		} else if progress.RemainingHours > 0 {
 			summary = fmt.Sprintf("Remaining: %.2fh", progress.RemainingHours)
 		} else {
 			summary = fmt.Sprintf("Overtime: +%.2fh", -progress.RemainingHours)
 		}
+		if progress.LeaveHours > 0 {
+			leave := fmt.Sprintf("Leave: %.2fh", progress.LeaveHours)
+			if progress.CreditedLeaveHours != progress.LeaveHours {
+				leave += fmt.Sprintf(" (%.2fh counted)", progress.CreditedLeaveHours)
+			}
+			summary = leave + " | " + summary
+		}
 		fmt.Printf("Week: %s - %s | Total: %.2f/%gh | %s\n",
 			progress.WeekStart.Format("Jan 2"), progress.WeekEnd.Format("Jan 2"),
-			progress.TotalHours, trackerService.WeeklyGoal(), summary)
+			progress.TotalHours, progress.GoalHours, summary)
+
+		if balance, err := trackerService.Balance(cfg.Now()); err != nil {
+			return err
+		} else if len(balance.Days) > 0 || balance.Opening != 0 {
+			fmt.Printf("Overtime balance: %+.2fh (from %s to yesterday)\n", balance.Total.Hours(), balance.Since.Format("2 Jan 2006"))
+		}
 
 		// One row per day
 		dayNames := []string{"Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"}
@@ -215,9 +247,9 @@ var weekCmd = &cobra.Command{
 				dayName = "Sun"
 			}
 			if dayDate.Format("2006-01-02") == cfg.Now().Format("2006-01-02") {
-				fmt.Printf("  %s %s: %.2fh *\n", dayDate.Format("01/02"), dayName, hours)
+				fmt.Printf("  %s %s: %.2fh%s *\n", dayDate.Format("01/02"), dayName, hours, dayOffSuffix(progress, dayDate))
 			} else {
-				fmt.Printf("  %s %s: %.2fh\n", dayDate.Format("01/02"), dayName, hours)
+				fmt.Printf("  %s %s: %.2fh%s\n", dayDate.Format("01/02"), dayName, hours, dayOffSuffix(progress, dayDate))
 			}
 		}
 
@@ -238,6 +270,9 @@ var monthCmd = &cobra.Command{
 
 		fmt.Printf("Month: %s | Total hours: %.2f | Weeks tracked: %d | Daily avg: %.2f hrs\n",
 			progress.Month.Format("January 2006"), progress.TotalHours, progress.WeekCount, progress.DailyAverage)
+		if progress.LeaveHours > 0 {
+			fmt.Printf("Leave this month: %.2fh\n", progress.LeaveHours)
+		}
 
 		return nil
 	},
@@ -252,8 +287,14 @@ var editCmd = &cobra.Command{
 	RunE: func(cmd *cobra.Command, args []string) error {
 		breakMinutes, _ := cmd.Flags().GetInt("break")
 		note, _ := cmd.Flags().GetString("note")
-		timeStr, _ := cmd.Flags().GetString("time")
-		endTimeStr, _ := cmd.Flags().GetString("end")
+		timeStr, err := timeFlag(cmd, "time")
+		if err != nil {
+			return err
+		}
+		endTimeStr, err := timeFlag(cmd, "end")
+		if err != nil {
+			return err
+		}
 
 		id := ""
 		if len(args) == 0 {
@@ -273,12 +314,20 @@ var editCmd = &cobra.Command{
 		breakChanged := cmd.Flags().Changed("break")
 		noteChanged := cmd.Flags().Changed("note")
 
-		err := trackerService.EditSessionSelective(id, breakMinutes, breakChanged, note, noteChanged, timeStr, endTimeStr)
+		session, err := db.GetSessionByID(id)
 		if err != nil {
 			return err
 		}
+		id = session.ID
+		err = trackerService.EditSessionSelective(id, breakMinutes, breakChanged, note, noteChanged, timeStr, endTimeStr)
+		if err != nil {
+			return err
+		}
+		if err := setProject(cmd, id); err != nil {
+			return err
+		}
 
-		fmt.Printf("Session %s updated\n", id[:8])
+		fmt.Printf("Session %s updated\n", shortID(id))
 		return nil
 	},
 }
@@ -290,22 +339,38 @@ var deleteCmd = &cobra.Command{
 	Long:    `Delete a work session by its ID. Use 'sessions' to see IDs.`,
 	Args:    cobra.ExactArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {
-		id := args[0]
-
-		force, _ := cmd.Flags().GetBool("force")
-		if !force {
-			fmt.Printf("Delete session %s? This cannot be undone. Use --force to confirm.\n", id)
-			return nil
-		}
-
-		err := trackerService.DeleteSession(id)
+		session, err := db.GetSessionByID(args[0])
 		if err != nil {
 			return err
 		}
-
-		fmt.Printf("Session %s deleted\n", id[:8])
+		fmt.Printf("This deletes %s\n", describeSession(*session))
+		if !confirmed(cmd, "Delete it?") {
+			return nil
+		}
+		if err := deleting(func() error { return db.DeleteSession(session.ID) }); err != nil {
+			return err
+		}
+		fmt.Printf("Deleted %s\n", describeSession(*session))
+		printUndoDelete()
 		return nil
 	},
+}
+
+// shortID is the part of an ID that is shown, and enough to find it again.
+func shortID(id string) string { return id[:min(8, len(id))] }
+
+func describeSession(s storage.WorkSession) string {
+	text := fmt.Sprintf("%s  %s", shortID(s.ID), s.StartTime.Format("Mon 2 Jan 2006 15:04"))
+	if s.EndTime == nil {
+		text += " (still running)"
+	} else {
+		hours := s.EndTime.Sub(s.StartTime).Hours() - float64(s.BreakMinutes)/60
+		text += fmt.Sprintf("-%s  %.2fh, %dmin break", s.EndTime.Format("15:04"), hours, s.BreakMinutes)
+	}
+	if label := s.Label(); label != "" {
+		text += "  " + label
+	}
+	return text
 }
 
 var sessionsCmd = &cobra.Command{
@@ -332,14 +397,14 @@ var sessionsCmd = &cobra.Command{
 				duration = fmt.Sprintf("%.1fh", d)
 			}
 			note := ""
-			if s.Note != "" {
-				note = " - " + s.Note
+			if label := s.Label(); label != "" {
+				note = " - " + label
 			}
 			status := ""
 			if s.EndTime == nil {
 				status = " [ACTIVE]"
 			}
-			lines = append(lines, fmt.Sprintf("%s %s %s (%s)%s%s", s.ID[:8], s.Date.Format("Jan 02"), s.StartTime.Format("15:04"), duration, note, status))
+			lines = append(lines, fmt.Sprintf("%s %s %s (%s)%s%s", shortID(s.ID), s.Date.Format("Jan 02"), s.StartTime.Format("15:04"), duration, note, status))
 		}
 		fmt.Printf("Sessions: %s\n", strings.Join(lines, " | "))
 		return nil
@@ -350,11 +415,11 @@ var askCmd = &cobra.Command{
 	Use:     "ask \"your question\"",
 	Aliases: []string{"a", "ai"},
 	Short:   "Ask AI about your work hours",
-	Long:    `Ask an AI-powered question about your work hours. Configure provider with: kairos config --provider ollama|openai|claude|gemini`,
+	Long:    `Ask an AI-powered question about your work hours. Choose the provider with: kairos setup --provider ollama|openai|claude|gemini`,
 	Args:    cobra.MinimumNArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {
 		if !aiService.IsAvailable() {
-			return fmt.Errorf("%s is not available. Configure with: kairos config", aiService.Name())
+			return fmt.Errorf("%s is not available. Set it up with: kairos setup --interactive", aiService.Name())
 		}
 
 		question := strings.Join(args, " ")
@@ -381,7 +446,7 @@ var predictCmd = &cobra.Command{
 	Long:  `Get AI-powered predictions about when you'll reach your weekly goal.`,
 	RunE: func(cmd *cobra.Command, args []string) error {
 		if !aiService.IsAvailable() {
-			return fmt.Errorf("%s is not available. Configure with: kairos config", aiService.Name())
+			return fmt.Errorf("%s is not available. Set it up with: kairos setup --interactive", aiService.Name())
 		}
 
 		weekProgress, err := trackerService.GetWeeklyProgress()
@@ -405,7 +470,7 @@ var analyzeCmd = &cobra.Command{
 	Long:  `Get AI-powered analysis of your work patterns and suggestions.`,
 	RunE: func(cmd *cobra.Command, args []string) error {
 		if !aiService.IsAvailable() {
-			return fmt.Errorf("%s is not available. Configure with: kairos config", aiService.Name())
+			return fmt.Errorf("%s is not available. Set it up with: kairos setup --interactive", aiService.Name())
 		}
 
 		analysis, err := aiService.Analyze(dataQuerier)
@@ -424,9 +489,11 @@ var configCmd = &cobra.Command{
 	Long:  `Display the current configuration settings and work rules.`,
 	RunE: func(cmd *cobra.Command, args []string) error {
 		fmt.Printf("Config: DB=%s | Ollama=%s (%s)\n", cfg.DatabasePath, cfg.OllamaURL, cfg.OllamaModel)
-		dailyTarget := cfg.WeeklyGoal / float64(work.WorkDaysPerWeek)
-		fmt.Printf("Rules: Weekly: %.2fh | Daily: %.2fh | Break: %dmin (Fri: %dmin)\n",
-			cfg.WeeklyGoal, dailyTarget, work.DefaultBreakMinutes, work.FridayBreakMinutes)
+		fmt.Printf("Rules: Weekly: %.2fh | %s\n", cfg.WeeklyGoal, cfg.Schedule())
+		if from := trackerService.PlanFrom(); from.After(cfg.Now()) {
+			fmt.Printf("       These hours start on %s\n", from.Format("2 Jan 2006"))
+		}
+		fmt.Printf("Leave: Counts toward weekly goal: %v | Vacation days per year: %s\n", cfg.LeaveTowardGoal, formatDays(cfg.VacationDays))
 		return nil
 	},
 }
@@ -483,57 +550,23 @@ PowerShell:
 	},
 }
 
-var batchCmd = &cobra.Command{
-	Use:     "batch <command>",
-	Aliases: []string{"bulk", "batchedit"},
-	Short:   "Batch edit sessions",
-	Long: `Batch edit sessions matching criteria.
-
-Examples:
-  kairos batch edit --ids a1b2c3d4,e5f6g7h8 --note "Team meeting"
-  kairos batch delete --date 2024-01-15 --force
-
-Use --dry-run to preview changes without applying them.`,
-	Args: cobra.ExactArgs(1),
-	RunE: func(cmd *cobra.Command, args []string) error {
-		// Batch operations for editing multiple sessions
-		idsStr, _ := cmd.Flags().GetString("ids")
-		dateStr, _ := cmd.Flags().GetString("date")
-		note, _ := cmd.Flags().GetString("note")
-		breakMinutes, _ := cmd.Flags().GetInt("break")
-		dryRun, _ := cmd.Flags().GetBool("dry-run")
-
-		fmt.Printf("Batch command: %s\n", args[0])
-		fmt.Printf("  IDs: %s\n", idsStr)
-		fmt.Printf("  Date: %s\n", dateStr)
-		fmt.Printf("  Note: %s\n", note)
-		fmt.Printf("  Break: %d min\n", breakMinutes)
-		fmt.Printf("  Dry run: %t\n", dryRun)
-
-		if args[0] == "edit" && idsStr != "" {
-			fmt.Println("Batch edit mode - feature coming soon")
-		} else if args[0] == "delete" {
-			fmt.Println("Batch delete mode - feature coming soon")
-		}
-		return nil
-	},
-}
-
 var exportCmd = &cobra.Command{
 	Use:     "export [format]",
 	Aliases: []string{"exp"},
-	Short:   "Export sessions to CSV, JSON, or HTML",
+	Short:   "Export sessions to Markdown, CSV, JSON, or HTML",
 	Long: `Export your work sessions to various formats.
 
+Markdown has the total first, then months, weeks and days, with leave kept
+apart from worked hours.
+
 Examples:
+  kairos export md -s 2026-12-01 -e 2026-12-31 -o december.md
   kairos export csv -o hours.csv
   kairos export json -s 2024-01-01 -e 2024-01-31
   kairos export html -o report.html`,
 	Args: cobra.MaximumNArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {
 		format, _ := cmd.Flags().GetString("format")
-		startStr, _ := cmd.Flags().GetString("start")
-		endStr, _ := cmd.Flags().GetString("end")
 		outputPath, _ := cmd.Flags().GetString("output")
 
 		if len(args) > 0 {
@@ -542,23 +575,18 @@ Examples:
 
 		// Parse dates
 		now := cfg.Now()
-		loc := cfg.GetLocation()
 		startDate := now.AddDate(0, 0, -30)
 		endDate := now
-		if startStr != "" {
-			t, err := time.ParseInLocation("2006-01-02", startStr, loc)
-			if err == nil {
-				startDate = t
-			}
-		}
-		if endStr != "" {
-			t, err := time.ParseInLocation("2006-01-02", endStr, loc)
-			if err == nil {
-				endDate = t
-			}
+		if err := dayFlags(cmd, &startDate, &endDate); err != nil {
+			return err
 		}
 
 		sessions, err := db.GetSessionsInRange(startDate, endDate)
+		if err != nil {
+			return err
+		}
+
+		leave, err := db.GetLeaveInRange(startDate, endDate)
 		if err != nil {
 			return err
 		}
@@ -576,14 +604,21 @@ Examples:
 		}
 
 		switch format {
+		case "md", "markdown":
+			r, err := report.Build(db, startDate, endDate)
+			if err != nil {
+				return err
+			}
+			_, err = io.WriteString(output, r.Markdown())
+			return err
 		case "csv":
-			return exportCSV(output, sessions)
+			return exportCSV(output, sessions, leave)
 		case "json":
-			return exportJSON(output, sessions)
+			return exportJSON(output, sessions, leave)
 		case "html":
-			return exportHTML(output, sessions, startDate, endDate)
+			return exportHTML(output, sessions, leave, startDate, endDate)
 		default:
-			return fmt.Errorf("unknown format: %s (use csv, json, or html)", format)
+			return fmt.Errorf("unknown format: %s (use md, csv, json, or html)", format)
 		}
 	},
 }
@@ -600,11 +635,8 @@ Examples:
   kairos range last-month`,
 	Args: cobra.MaximumNArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {
-		startStr, _ := cmd.Flags().GetString("start")
-		endStr, _ := cmd.Flags().GetString("end")
 
 		now := cfg.Now()
-		loc := cfg.GetLocation()
 		startDate := now.AddDate(0, 0, -7)
 		endDate := now
 
@@ -613,21 +645,16 @@ Examples:
 				startDate = now.AddDate(0, 0, -7)
 			} else if args[0] == "last-month" {
 				startDate = now.AddDate(0, -1, 0)
-			} else if t, err := time.ParseInLocation("2006-01-02", args[0], loc); err == nil {
+			} else if t, err := parseDay(args[0]); err == nil {
 				startDate = t
 				endDate = t
+			} else {
+				return fmt.Errorf("%w, last-week or last-month", err)
 			}
 		}
 
-		if startStr != "" {
-			if t, err := time.ParseInLocation("2006-01-02", startStr, loc); err == nil {
-				startDate = t
-			}
-		}
-		if endStr != "" {
-			if t, err := time.ParseInLocation("2006-01-02", endStr, loc); err == nil {
-				endDate = t
-			}
+		if err := dayFlags(cmd, &startDate, &endDate); err != nil {
+			return err
 		}
 
 		sessions, err := db.GetSessionsInRange(startDate, endDate)
@@ -654,61 +681,29 @@ Examples:
 			fmt.Printf("  %s: %.2fh\n", date, hours)
 		}
 
-		return nil
-	},
-}
-
-var setupCmd = &cobra.Command{
-	Use:   "setup",
-	Short: "Interactive first-time setup",
-	Long: `Run interactive first-time setup for Kairos.
-
-This wizard helps you configure:
-- Weekly work goal
-- Timezone
-- AI provider selection
-- Ollama URL (if using local AI)`,
-	RunE: func(cmd *cobra.Command, args []string) error {
-		interactive, _ := cmd.Flags().GetBool("interactive")
-		goal, _ := cmd.Flags().GetFloat64("goal")
-		timezone, _ := cmd.Flags().GetString("timezone")
-		provider, _ := cmd.Flags().GetString("provider")
-
-		if interactive {
-			fmt.Println("=== Kairos Setup Wizard ===")
-			fmt.Println("Interactive mode - feature coming soon")
-			return nil
+		leave, err := db.GetLeaveInRange(startDate, endDate)
+		if err != nil {
+			return err
+		}
+		if len(leave) > 0 {
+			fmt.Println("\nLeave:")
+			for _, e := range leave {
+				fmt.Printf("  %s: %s\n", e.Date.Format("2006-01-02"), describeLeave(e))
+			}
 		}
 
-		// Apply flags directly
-		cfg.WeeklyGoal = goal
-		if timezone != "" {
-			cfg.TimeZone = timezone
-		}
-		if provider != "" {
-			cfg.AIProvider = config.AIProvider(provider)
-		}
-
-		if err := config.Save(cfg); err != nil {
-			return fmt.Errorf("failed to save config: %w", err)
-		}
-
-		fmt.Printf("Configuration updated:\n")
-		fmt.Printf("  Weekly goal: %.1f hours\n", cfg.WeeklyGoal)
-		fmt.Printf("  Timezone: %s\n", cfg.TimeZone)
-		fmt.Printf("  AI provider: %s\n", cfg.AIProvider)
 		return nil
 	},
 }
 
 // Export helper functions
 
-func exportCSV(w io.Writer, sessions []storage.WorkSession) error {
+func exportCSV(w io.Writer, sessions []storage.WorkSession, leave []storage.LeaveEntry) error {
 	writer := csv.NewWriter(w)
 	defer writer.Flush()
 
 	// Header
-	writer.Write([]string{"Date", "Start", "End", "Break (min)", "Hours", "Note"})
+	writer.Write([]string{"Date", "Start", "End", "Break (min)", "Hours", "Note", "Leave Type", "Leave Hours", "Project"})
 
 	for _, s := range sessions {
 		hours := 0.0
@@ -726,12 +721,21 @@ func exportCSV(w io.Writer, sessions []storage.WorkSession) error {
 			strconv.Itoa(s.BreakMinutes),
 			fmt.Sprintf("%.2f", hours),
 			s.Note,
+			"",
+			"",
+			s.Project,
+		})
+	}
+	for _, e := range leave {
+		writer.Write([]string{
+			e.Date.Format("2006-01-02"), "", "", "", "", e.Note,
+			string(e.Type), fmt.Sprintf("%.2f", e.Hours()), "",
 		})
 	}
 	return nil
 }
 
-func exportJSON(w io.Writer, sessions []storage.WorkSession) error {
+func exportJSON(w io.Writer, sessions []storage.WorkSession, leave []storage.LeaveEntry) error {
 	type sessionExport struct {
 		Date         string  `json:"date"`
 		StartTime    string  `json:"start_time"`
@@ -739,6 +743,7 @@ func exportJSON(w io.Writer, sessions []storage.WorkSession) error {
 		BreakMinutes int     `json:"break_minutes"`
 		HoursWorked  float64 `json:"hours_worked"`
 		Note         string  `json:"note,omitempty"`
+		Project      string  `json:"project,omitempty"`
 	}
 
 	exports := make([]sessionExport, 0, len(sessions))
@@ -753,11 +758,28 @@ func exportJSON(w io.Writer, sessions []storage.WorkSession) error {
 			BreakMinutes: s.BreakMinutes,
 			HoursWorked:  hours,
 			Note:         s.Note,
+			Project:      s.Project,
 		}
 		if s.EndTime != nil {
 			exp.EndTime = s.EndTime.Format("15:04")
 		}
 		exports = append(exports, exp)
+	}
+
+	type leaveExport struct {
+		Date    string         `json:"date"`
+		Type    work.LeaveType `json:"type"`
+		Hours   float64        `json:"hours"`
+		FullDay bool           `json:"full_day"`
+		Note    string         `json:"note,omitempty"`
+		Start   string         `json:"start_time,omitempty"`
+		End     string         `json:"end_time,omitempty"`
+	}
+	leaveExports := make([]leaveExport, 0, len(leave))
+	for _, e := range leave {
+		leaveExports = append(leaveExports, leaveExport{
+			Date: e.Date.Format("2006-01-02"), Type: e.Type, Hours: e.Hours(), FullDay: e.FullDay, Note: e.Note, Start: e.Start, End: e.End,
+		})
 	}
 
 	encoder := json.NewEncoder(w)
@@ -766,10 +788,11 @@ func exportJSON(w io.Writer, sessions []storage.WorkSession) error {
 		"export_date":    cfg.Now().Format("2006-01-02"),
 		"total_sessions": len(sessions),
 		"sessions":       exports,
+		"leave":          leaveExports,
 	})
 }
 
-func exportHTML(w io.Writer, sessions []storage.WorkSession, start, end time.Time) error {
+func exportHTML(w io.Writer, sessions []storage.WorkSession, leave []storage.LeaveEntry, start, end time.Time) error {
 	totalHours := 0.0
 	byDate := make(map[string]float64)
 
@@ -811,12 +834,58 @@ func exportHTML(w io.Writer, sessions []storage.WorkSession, start, end time.Tim
 		html += fmt.Sprintf("        <tr><td>%s</td><td>%.2f</td></tr>\n", date, hours)
 	}
 
-	html += `    </table>
-</body>
+	html += "    </table>\n"
+	if len(leave) > 0 {
+		html += "    <h2>Leave</h2>\n    <table>\n        <tr><th>Date</th><th>Type</th><th>Time</th><th>Hours</th></tr>\n"
+		for _, e := range leave {
+			when := ""
+			if e.Timed() {
+				when = e.Start + " - " + e.End
+			}
+			html += fmt.Sprintf("        <tr><td>%s</td><td>%s</td><td>%s</td><td>%.2f</td></tr>\n", e.Date.Format("2006-01-02"), e.Type.Label(), when, e.Hours())
+		}
+		html += "    </table>\n"
+	}
+	html += `</body>
 </html>`
 
 	_, err := w.Write([]byte(html))
 	return err
+}
+
+// timeFlag reads a flag for a time of day. A mistyped one must not count as "now".
+func timeFlag(cmd *cobra.Command, name string) (string, error) {
+	value, _ := cmd.Flags().GetString(name)
+	if cmd.Flags().Changed(name) && !isValidTimeInput(value) {
+		return "", fmt.Errorf("%q is not a time like 08:45, so nothing was changed", value)
+	}
+	return value, nil
+}
+
+func parseDay(value string) (time.Time, error) {
+	day, err := time.ParseInLocation("2006-01-02", value, cfg.GetLocation())
+	if err != nil {
+		return day, fmt.Errorf("%q is not a date like 2027-01-15", value)
+	}
+	return day, nil
+}
+
+// dayFlags replaces start and end with the days from --start and --end.
+func dayFlags(cmd *cobra.Command, start, end *time.Time) error {
+	for name, day := range map[string]*time.Time{"start": start, "end": end} {
+		if !cmd.Flags().Changed(name) {
+			continue
+		}
+		value, _ := cmd.Flags().GetString(name)
+		var err error
+		if *day, err = parseDay(value); err != nil {
+			return err
+		}
+	}
+	if start.After(*end) {
+		return fmt.Errorf("the start %s is after the end %s", start.Format("2006-01-02"), end.Format("2006-01-02"))
+	}
+	return nil
 }
 
 func isValidTimeInput(input string) bool {
@@ -834,22 +903,15 @@ func init() {
 	editCmd.Flags().StringP("time", "t", "", "Override start time (HH:MM)")
 	editCmd.Flags().StringP("end", "e", "", "Override end time (HH:MM)")
 
-	deleteCmd.Flags().BoolP("force", "f", false, "Force delete without confirmation")
+	addConfirmFlags(deleteCmd)
 
 	clockinCmd.Flags().StringP("time", "t", "", "Override start time (HH:MM)")
 
 	clockoutCmd.Flags().StringP("time", "t", "", "Override end time (HH:MM)")
 	clockoutCmd.Flags().IntP("break", "b", -1, "Override break time in minutes")
 
-	// Batch command flags
-	batchCmd.Flags().String("ids", "", "Comma-separated session IDs")
-	batchCmd.Flags().String("date", "", "Filter by date (YYYY-MM-DD)")
-	batchCmd.Flags().StringP("note", "n", "", "Note to set")
-	batchCmd.Flags().IntP("break", "b", 0, "Break time in minutes")
-	batchCmd.Flags().Bool("dry-run", false, "Preview changes without applying")
-
 	// Export command
-	exportCmd.Flags().StringP("format", "f", "csv", "Output format: csv, json, html")
+	exportCmd.Flags().StringP("format", "f", "csv", "Output format: md, csv, json, html")
 	exportCmd.Flags().StringP("start", "s", "", "Start date (YYYY-MM-DD)")
 	exportCmd.Flags().StringP("end", "e", "", "End date (YYYY-MM-DD)")
 	exportCmd.Flags().StringP("output", "o", "", "Output file (stdout if empty)")
@@ -857,10 +919,4 @@ func init() {
 	// Range command
 	rangeCmd.Flags().StringP("start", "s", "", "Start date (YYYY-MM-DD)")
 	rangeCmd.Flags().StringP("end", "e", "", "End date (YYYY-MM-DD)")
-
-	// Setup command
-	setupCmd.Flags().Bool("interactive", false, "Run in interactive mode")
-	setupCmd.Flags().Float64("goal", 38.5, "Weekly goal in hours")
-	setupCmd.Flags().String("timezone", "", "Timezone (e.g., America/New_York)")
-	setupCmd.Flags().String("provider", "ollama", "AI provider (ollama, openai, claude, gemini)")
 }

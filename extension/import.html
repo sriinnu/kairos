@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>Import a timesheet · Kairos</title>
+  <link rel="icon" href="icons/icon-32.png">
+  <link rel="stylesheet" href="themes.css">
+  <link rel="stylesheet" href="dashboard.css">
+  <link rel="stylesheet" href="import.css">
+  <link rel="stylesheet" href="setup.css">
+  <script src="themes.js"></script>
+</head>
+<body>
+  <header id="top" class="on-panel small">
+    <div class="bar">
+      <img src="icons/icon-48.png" alt="Kairos" width="36" height="36">
+      <h1>Import a timesheet</h1>
+      <span class="space"></span>
+      <a class="quiet" href="dashboard.html">Back to the dashboard</a>
+    </div>
+  </header>
+  <p id="error" role="alert"></p>
+
+  <main id="choose">
+    <label id="drop">
+      <input id="file" type="file" accept="application/pdf,.pdf">
+      <svg viewBox="0 0 48 48" aria-hidden="true"><path d="M12 6h16l10 10v26H12zM28 6v10h10M25 22v13M19.5 29.5 25 35l5.5-5.5"/></svg>
+      <strong id="drop-title">Choose a PDF or drop it here</strong>
+      <span class="muted">It is read on this computer and not sent anywhere. You check every day before it is saved.</span>
+    </label>
+  </main>
+
+  <main id="review" hidden>
+    <p id="source" class="muted"></p>
+    <dl id="figures"></dl>
+    <section id="times-section">
+      <header><h2>Times for leave you have already</h2></header>
+      <p class="muted">Kairos has these hours without a from and to time, and this sheet knows them. Only the times are added, after a backup.</p>
+      <ul id="times"></ul>
+      <button type="button" id="add-times" class="secondary"></button>
+    </section>
+    <p id="times-done" role="status"></p>
+    <section id="codes-section">
+      <header><h2>Codes on this sheet</h2></header>
+      <div id="codes"></div>
+    </section>
+    <section>
+      <header>
+        <h2>Days</h2>
+        <label class="check"><input type="checkbox" id="only-problems"> Only days to check</label>
+      </header>
+      <div id="months"></div>
+    </section>
+    <footer id="finish">
+      <p id="summary"></p>
+      <button type="button" id="other" class="secondary">Choose another PDF</button>
+      <button type="button" id="import" class="primary"></button>
+    </footer>
+  </main>
+
+  <main id="done" hidden>
+    <p id="done-figure" class="figure"></p>
+    <p id="done-text"></p>
+    <p class="muted">Your overtime balance counts these days only if it starts early enough. You can set its start in Settings.</p>
+    <div class="actions">
+      <a id="show" class="primary">Show them in the calendar</a>
+      <button type="button" id="undo" class="secondary">Undo this import</button>
+    </div>
+    <p class="muted">Undo works until you leave this page.</p>
+  </main>
+
+  <main id="setup" hidden></main>
+
+  <script src="setup.js"></script>
+  <script src="clock.js"></script>
+  <script src="confirm.js"></script>
+  <script src="timesheet.js"></script>
+  <script src="import.js"></script>
+</body>
+</html>

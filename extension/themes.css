@@ -1,0 +1,184 @@
+/* Colors for every page of the extension. themes.js picks the palette. Worked
+   hours, leave, public holidays and own holidays are chosen so that they stay apart for color-blind
+   people, on light and on dark. */
+:root {
+  color-scheme: light dark;
+  --page: light-dark(#ffffff, var(--night));
+  --soft: light-dark(color-mix(in srgb, var(--ink) 6%, white), var(--night-soft));
+  --line: light-dark(color-mix(in srgb, var(--ink) 14%, white), var(--night-line));
+  --text: light-dark(var(--ink), #f2f3f8);
+  --muted: light-dark(color-mix(in srgb, var(--ink) 68%, white), var(--night-muted));
+  --panel: light-dark(var(--ink), var(--night-panel));
+  --action: light-dark(var(--ink), var(--accent));
+  --on-action: light-dark(#ffffff, var(--ink));
+  --danger: light-dark(#b3261e, #ff9a91);
+  --focus: light-dark(var(--leave), var(--accent));
+  /* The planned hours are reached. Always with a check mark, not by color alone. */
+  --done: light-dark(#15803d, #4ade80);
+  --on-done: light-dark(#ffffff, #062b12);
+  /* Behind white text. */
+  --leave-label: color-mix(in oklab, var(--leave) 85%, black);
+  --holiday-label: color-mix(in oklab, var(--holiday) 85%, black);
+  --over: color-mix(in oklab, var(--done) 74%, var(--page));
+}
+/* On the panel, which is dark in both modes. */
+.on-panel {
+  --page: var(--panel);
+  --soft: var(--panel-soft);
+  --line: var(--panel-line);
+  --text: #ffffff;
+  --muted: var(--panel-muted);
+  --action: var(--accent);
+  --on-action: var(--ink);
+  --worked: var(--accent);
+  --done: #4ade80;
+  --on-done: #062b12;
+  --over: color-mix(in oklab, var(--done) 74%, var(--page));
+  --danger: #ff9a91;
+  --focus: #ffffff;
+}
+
+/* The panel in light colors too, if chosen. Dark mode keeps its own. */
+:root { --bar: var(--worked); --check: var(--done); --alert: var(--danger); --ring: var(--focus); }
+[data-panel="light"] .on-panel {
+  --page: light-dark(color-mix(in oklab, var(--accent) 13%, white), var(--panel));
+  --panel: light-dark(color-mix(in oklab, var(--accent) 13%, white), var(--night-panel));
+  --soft: light-dark(color-mix(in oklab, var(--accent) 30%, white), var(--panel-soft));
+  --line: light-dark(color-mix(in oklab, var(--accent) 45%, #b9b9c4), var(--panel-line));
+  --text: light-dark(var(--ink), #ffffff);
+  --muted: light-dark(color-mix(in srgb, var(--ink) 74%, white), var(--panel-muted));
+  --worked: light-dark(var(--bar), var(--accent));
+  --done: light-dark(var(--check), #4ade80);
+  --on-done: light-dark(#ffffff, #062b12);
+  --danger: light-dark(var(--alert), #ff9a91);
+  --focus: light-dark(var(--ring), #ffffff);
+}
+
+/* Marigold */
+:root, [data-palette="marigold"] {
+  --ink: #10162f;
+  --night: #0c1122;
+  --night-soft: #1a2140;
+  --night-line: #2a3357;
+  --night-muted: #a0a9c8;
+  --night-panel: #1a2246;
+  --panel-soft: #27305a;
+  --panel-line: #3a4574;
+  --panel-muted: #b4bddb;
+  --accent: #ffb800;
+  --worked: light-dark(#b77800, #c98500);
+  --leave: light-dark(#4a63d0, #5f78e0);
+  --holiday: light-dark(#c2417f, #d6568f);
+  --own-holiday: light-dark(#7a2a12, #b5533a);
+}
+
+/* Ocean */
+[data-palette="ocean"] {
+  --ink: #062b3a;
+  --night: #07161f;
+  --night-soft: #102732;
+  --night-line: #1e3d4b;
+  --night-muted: #93b3c0;
+  --night-panel: #0b3444;
+  --panel-soft: #124658;
+  --panel-line: #23627a;
+  --panel-muted: #a9cddb;
+  --accent: #3dd6f5;
+  --worked: light-dark(#0a8fa8, #0e9fb8);
+  --leave: light-dark(#c2571a, #d0682c);
+  --holiday: light-dark(#7a4fd0, #8f68e0);
+  --own-holiday: light-dark(#930660, #b8217c);
+}
+
+/* Forest */
+[data-palette="forest"] {
+  --ink: #10301f;
+  --night: #0b1712;
+  --night-soft: #16281f;
+  --night-line: #27412f;
+  --night-muted: #9db8a6;
+  --night-panel: #143a26;
+  --panel-soft: #1d4d33;
+  --panel-line: #2f6b4a;
+  --panel-muted: #b2d3bf;
+  --accent: #5fe08a;
+  --worked: light-dark(#2f8f4e, #35a05a);
+  --leave: light-dark(#7a55c7, #8d6be0);
+  --holiday: light-dark(#c77700, #c98500);
+  --own-holiday: light-dark(#7d1f4a, #c43a78);
+  /* Its hours are green already. */
+  --done: light-dark(#0f5c2b, #a3e635);
+}
+[data-palette="forest"] .on-panel { --done: #d3f36b; }
+[data-palette="forest"][data-panel="light"] .on-panel { --done: light-dark(var(--check), #d3f36b); }
+
+/* Berry */
+[data-palette="berry"] {
+  --ink: #3a1036;
+  --night: #1a0d1c;
+  --night-soft: #2d1930;
+  --night-line: #472a4b;
+  --night-muted: #c0a3c2;
+  --night-panel: #431741;
+  --panel-soft: #5a2558;
+  --panel-line: #7b3c78;
+  --panel-muted: #dbb9da;
+  --accent: #ff7fb0;
+  --worked: light-dark(#c93a6e, #d9477d);
+  --leave: light-dark(#1f86b8, #2a94c8);
+  --holiday: light-dark(#b07a00, #b98500);
+  --own-holiday: light-dark(#603b93, #833cd5);
+}
+
+/* Sunset */
+[data-palette="sunset"] {
+  --ink: #3b1710;
+  --night: #1c100f;
+  --night-soft: #301d1a;
+  --night-line: #4b302b;
+  --night-muted: #c6a9a2;
+  --night-panel: #4a1f16;
+  --panel-soft: #622d22;
+  --panel-line: #874636;
+  --panel-muted: #e0bfb6;
+  --accent: #ff9a4a;
+  --worked: light-dark(#d9541e, #e0602a);
+  --leave: light-dark(#7450c8, #8a68e0);
+  --holiday: light-dark(#0a8f86, #0f9c92);
+  --own-holiday: light-dark(#98004e, #b61492);
+}
+
+/* Violet */
+[data-palette="violet"] {
+  --ink: #1f1640;
+  --night: #120f22;
+  --night-soft: #201b38;
+  --night-line: #342c57;
+  --night-muted: #aca4cb;
+  --night-panel: #2a1f57;
+  --panel-soft: #3a2d70;
+  --panel-line: #554594;
+  --panel-muted: #c4bae6;
+  --accent: #c0a5ff;
+  --worked: light-dark(#7a4fd0, #9070e8);
+  --leave: light-dark(#0a8f86, #0f9c92);
+  --holiday: light-dark(#c77700, #c98500);
+  --own-holiday: light-dark(#98004e, #c51a38);
+}
+
+/* The second question before something is deleted, and the Undo after it. */
+.confirm { width: min(400px, calc(100vw - 32px)); margin: auto; padding: 22px; border: 0; border-radius: 14px; background: var(--page); color: var(--text); }
+.confirm::backdrop { background: rgb(8 11 26 / 0.5); }
+.confirm h2 { margin: 0; font-size: 18px; line-height: 1.35; overflow-wrap: anywhere; }
+.confirm p { margin: 8px 0 0; color: var(--muted); }
+.confirm .buttons { display: flex; gap: 10px; margin-top: 20px; }
+.confirm button { flex: 1; width: auto; padding: 10px 14px; border-radius: 8px; font-weight: 600; }
+.confirm .delete { border: 1px solid transparent; background: var(--danger); color: light-dark(#ffffff, #2b0a07); }
+.undo-bar { inset: auto 16px 16px; width: fit-content; max-width: calc(100vw - 32px); margin: 0 auto; padding: 6px 6px 6px 16px; border: 1px solid var(--night-line, transparent); border-radius: 10px; background: var(--ink); color: #ffffff; font-size: 14px; }
+.undo-bar:popover-open { display: flex; align-items: center; gap: 4px; }
+.undo-bar span { overflow-wrap: anywhere; }
+.undo-bar button { flex: none; width: auto; padding: 8px 10px; border: 0; background: none; color: #ffffff; }
+.undo-bar button:first-of-type { color: var(--accent); font-weight: 600; }
+.undo-bar button:focus-visible { outline-color: #ffffff; }
+/* Room to scroll the last buttons out from under the bar. */
+:is(body, dialog):has(> .undo-bar) { padding-bottom: 72px; }

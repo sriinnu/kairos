@@ -7,6 +7,7 @@ import (
 
 	"github.com/kairos/internal/ai"
 	"github.com/kairos/internal/archive"
+	"github.com/kairos/internal/backup"
 	"github.com/kairos/internal/config"
 	"github.com/kairos/internal/storage"
 	"github.com/kairos/internal/tracker"
@@ -17,6 +18,7 @@ var (
 	cfg            *config.Config
 	db             *storage.Database
 	trackerService *tracker.Tracker
+	backups        *backup.Backups
 	aiService      *ai.AIService
 	dataQuerier    *ai.DataQuerier
 )
@@ -35,7 +37,14 @@ var rootCmd = &cobra.Command{
 		if err != nil {
 			return err
 		}
+		backups = backup.New(db, cfg.DatabasePath)
+		saveDailyBackup()
 		trackerService = tracker.NewWithLocation(db, cfg.WeeklyGoal, cfg.GetLocation())
+		trackerService.SetLeaveTowardGoal(cfg.LeaveTowardGoal)
+		trackerService.SetSchedule(cfg.Schedule())
+		if err := trackerService.Load(cfg.Now()); err != nil {
+			return err
+		}
 		aiService = ai.NewAIService(cfg)
 		aiService.Initialize()
 		historyPath := filepath.Join(filepath.Dir(cfg.DatabasePath), "history")

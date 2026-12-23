@@ -1,0 +1,7 @@
+/* See setup.js. */
+.download { display: block; box-sizing: border-box; max-width: 320px; margin: 16px 0; text-align: center; text-decoration: none; }
+#setup :is(h1, h2) { margin: 0 0 10px; line-height: 1.2; }
+#setup details { margin-top: 20px; color: var(--muted); }
+#setup summary { cursor: pointer; }
+#update { padding: 12px 20px; background: var(--soft); color: var(--text); font-size: 14px; line-height: 1.45; }
+#update .download { margin: 10px 0 2px; padding-block: 8px; }

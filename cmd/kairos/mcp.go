@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"slices"
 	"strconv"
 	"time"
 
@@ -43,7 +44,8 @@ var mcpStartCmd = &cobra.Command{
 	Long: `Start the Kairos MCP server.
 The server will run until interrupted (Ctrl+C).
 
-AI assistants can connect to: http://localhost:8765/mcp
+AI assistants on this computer can connect to: http://localhost:8765/mcp
+Other computers can't, because there is no login.
 `,
 	RunE: func(cmd *cobra.Command, args []string) error {
 		if mcpPort == 0 {
@@ -52,10 +54,10 @@ AI assistants can connect to: http://localhost:8765/mcp
 
 		fmt.Printf("Kairos MCP Server v1.0\n")
 		fmt.Printf("========================\n")
-		fmt.Printf("Port: http://localhost:%d/mcp\n", mcpPort)
+		fmt.Printf("Address: http://localhost:%d/mcp (only from this computer)\n", mcpPort)
 		fmt.Printf("Press Ctrl+C to stop\n\n")
 
-		return mcp.RunServer(db, aiService, mcpPort)
+		return mcp.RunServer(db, trackerService, aiService, mcpPort)
 	},
 }
 
@@ -65,7 +67,7 @@ var mcpToolsCmd = &cobra.Command{
 	Long: `List all available MCP tools with their descriptions and parameters.
 `,
 	RunE: func(cmd *cobra.Command, args []string) error {
-		server := mcp.NewServer(db, aiService, 0)
+		server := mcp.NewServer(db, trackerService, aiService, 0)
 
 		fmt.Println("Available MCP Tools:")
 		fmt.Println("====================")
@@ -76,8 +78,13 @@ var mcpToolsCmd = &cobra.Command{
 			fmt.Printf("    Description: %s\n", tool.Description)
 			if params, ok := tool.Parameters["properties"].(map[string]interface{}); ok {
 				fmt.Printf("    Parameters:\n")
-				for name, param := range params {
-					if p, ok := param.(map[string]interface{}); ok {
+				names := make([]string, 0, len(params))
+				for name := range params {
+					names = append(names, name)
+				}
+				slices.Sort(names)
+				for _, name := range names {
+					if p, ok := params[name].(map[string]interface{}); ok {
 						enum := ""
 						if e, ok := p["enum"]; ok {
 							enum = fmt.Sprintf(" (one of: %v)", e)
@@ -107,7 +114,7 @@ Examples:
 	RunE: func(cmd *cobra.Command, args []string) error {
 		toolName := args[0]
 
-		server := mcp.NewServer(db, aiService, 0)
+		server := mcp.NewServer(db, trackerService, aiService, 0)
 		_, exists := server.ToolRegistry.Get(toolName)
 		if !exists {
 			return fmt.Errorf("unknown tool: %s", toolName)
@@ -156,8 +163,8 @@ Use this output to configure AI assistants like Claude or Cursor.
 		config := map[string]interface{}{
 			"mcpServers": map[string]interface{}{
 				"kairos": map[string]interface{}{
-					"url": fmt.Sprintf("http://localhost:%d/mcp", port),
-					"transport": "http",
+					"type": "http",
+					"url":  fmt.Sprintf("http://localhost:%d/mcp", port),
 				},
 			},
 		}

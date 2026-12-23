@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/kairos/internal/work"
 	"gopkg.in/yaml.v3"
 )
 
@@ -27,6 +28,16 @@ type Config struct {
 	AIProvider   AIProvider `yaml:"AIProvider"`
 	TimeZone     string     `yaml:"TimeZone"`
 
+	// Work day settings, see Schedule. The lists run from Monday to Sunday.
+	DayHours   []float64 `yaml:"DayHours,flow"`
+	DayLunch   []bool    `yaml:"DayLunch,flow"`
+	LunchStart string    `yaml:"LunchStart"` // HH:MM
+	LunchEnd   string    `yaml:"LunchEnd"`
+
+	// Leave settings
+	LeaveTowardGoal []work.LeaveType `yaml:"LeaveTowardGoal"` // leave types that count toward the weekly goal
+	VacationDays    float64          `yaml:"VacationDays"`    // yearly vacation allowance in days, 0 = not set
+
 	// Ollama settings
 	OllamaURL   string `yaml:"OllamaURL"`
 	OllamaModel string `yaml:"OllamaModel"`
@@ -43,12 +54,16 @@ type Config struct {
 	GeminiModel  string `yaml:"GeminiModel"`
 	GeminiAPIKey string `yaml:"GeminiAPIKey"`
 
-	// Auto-clockout settings
-	AutoClockoutMinutes int  `yaml:"AutoClockoutMinutes"`
-	AutoArchive         bool `yaml:"AutoArchive"`
+	// AutoArchive writes past months to Markdown files on their own
+	AutoArchive bool `yaml:"AutoArchive"`
 }
 
 func Load() (*Config, error) {
+	if Installed() {
+		if _, err := HoursFolder(); err != nil {
+			return nil, err
+		}
+	}
 	configPath := getConfigPath()
 
 	cfg := getDefaultConfig()
@@ -62,7 +77,9 @@ func Load() (*Config, error) {
 		if err := yaml.Unmarshal(data, &raw); err != nil {
 			return nil, err
 		}
-		applyConfigMap(cfg, raw)
+		if err := applyConfigMap(cfg, raw); err != nil {
+			return nil, err
+		}
 	}
 
 	// Apply defaults for missing values
@@ -100,18 +117,6 @@ func Load() (*Config, error) {
 	return cfg, nil
 }
 
-func Save(cfg *Config) error {
-	configPath := getConfigPath()
-	if err := os.MkdirAll(filepath.Dir(configPath), 0755); err != nil {
-		return err
-	}
-	data, err := yaml.Marshal(cfg)
-	if err != nil {
-		return err
-	}
-	return os.WriteFile(configPath, data, 0644)
-}
-
 func getConfigPath() string {
 	return filepath.Join(getProjectRoot(), ".kairos", "config.yaml")
 }
@@ -119,21 +124,29 @@ func getConfigPath() string {
 func getDefaultConfig() *Config {
 	dataDir := filepath.Join(getProjectRoot(), ".kairos")
 	return &Config{
-		DatabasePath:        filepath.Join(dataDir, "data.db"),
-		WeeklyGoal:          38.5,
-		AIProvider:          ProviderOllama,
-		TimeZone:            time.Local.String(),
-		OllamaURL:           "http://localhost:11434",
-		OllamaModel:         "llama3.2",
-		OpenAIModel:         "gpt-4",
-		ClaudeModel:         "claude-sonnet-4-20250514",
-		GeminiModel:         "gemini-2.0-flash",
-		AutoClockoutMinutes: 0, // 0 = disabled
-		AutoArchive:         false,
+		DatabasePath:    filepath.Join(dataDir, "data.db"),
+		WeeklyGoal:      38.5,
+		LunchStart:      work.DefaultLunchStart,
+		LunchEnd:        work.DefaultLunchEnd,
+		AIProvider:      ProviderOllama,
+		TimeZone:        time.Local.String(),
+		LeaveTowardGoal: append([]work.LeaveType(nil), work.LeaveTypes...),
+		OllamaURL:       "http://localhost:11434",
+		OllamaModel:     "llama3.2",
+		OpenAIModel:     "gpt-4",
+		ClaudeModel:     "claude-sonnet-4-20250514",
+		GeminiModel:     "gemini-2.0-flash",
+		AutoArchive:     false,
 	}
 }
 
 func getProjectRoot() string {
+	if Installed() {
+		// Load reports an error here.
+		if folder, _ := HoursFolder(); folder != "" {
+			return folder
+		}
+	}
 	var candidates []string
 	if exe, err := os.Executable(); err == nil {
 		candidates = append(candidates, filepath.Dir(exe))
@@ -141,7 +154,10 @@ func getProjectRoot() string {
 	if cwd, err := os.Getwd(); err == nil {
 		candidates = append(candidates, cwd)
 	}
+	return projectRootFrom(candidates)
+}
 
+func projectRootFrom(candidates []string) string {
 	for _, start := range candidates {
 		if root, ok := findProjectRoot(start); ok {
 			return root
@@ -219,61 +235,7 @@ func (c *Config) GetModel() string {
 	}
 }
 
-// ValidationError represents a configuration validation error
-type ValidationError struct {
-	Field   string
-	Message string
-}
-
-func (e *ValidationError) Error() string {
-	return fmt.Sprintf("config validation error: %s - %s", e.Field, e.Message)
-}
-
-// Validate checks the configuration for common issues
-func (c *Config) Validate() error {
-	// Check for missing required fields based on provider
-	switch c.AIProvider {
-	case ProviderOllama:
-		if c.OllamaURL == "" {
-			return &ValidationError{Field: "OllamaURL", Message: "Ollama URL is required"}
-		}
-	case ProviderOpenAI:
-		if c.OpenAIModel == "" {
-			return &ValidationError{Field: "OpenAIModel", Message: "OpenAI model is required"}
-		}
-		if c.OpenAIAPIKey == "" {
-			return &ValidationError{Field: "OpenAIAPIKey", Message: "OpenAI API key is required (set OPENAI_API_KEY env var)"}
-		}
-	case ProviderClaude:
-		if c.ClaudeModel == "" {
-			return &ValidationError{Field: "ClaudeModel", Message: "Claude model is required"}
-		}
-		if c.ClaudeAPIKey == "" {
-			return &ValidationError{Field: "ClaudeAPIKey", Message: "Claude API key is required (set ANTHROPIC_API_KEY env var)"}
-		}
-	case ProviderGemini:
-		if c.GeminiModel == "" {
-			return &ValidationError{Field: "GeminiModel", Message: "Gemini model is required"}
-		}
-		if c.GeminiAPIKey == "" {
-			return &ValidationError{Field: "GeminiAPIKey", Message: "Gemini API key is required (set GEMINI_API_KEY env var)"}
-		}
-	}
-
-	// Validate weekly goal is positive
-	if c.WeeklyGoal <= 0 {
-		return &ValidationError{Field: "WeeklyGoal", Message: "Weekly goal must be positive"}
-	}
-
-	// Validate database path is set
-	if c.DatabasePath == "" {
-		return &ValidationError{Field: "DatabasePath", Message: "Database path is required"}
-	}
-
-	return nil
-}
-
-func applyConfigMap(cfg *Config, raw map[string]interface{}) {
+func applyConfigMap(cfg *Config, raw map[string]interface{}) error {
 	for key, value := range raw {
 		normalized := normalizeKey(key)
 		switch normalized {
@@ -285,6 +247,26 @@ func applyConfigMap(cfg *Config, raw map[string]interface{}) {
 			if f, ok := asFloat(value); ok {
 				cfg.WeeklyGoal = f
 			}
+		case "dayhours":
+			items, _ := value.([]interface{})
+			for _, item := range items {
+				f, _ := asFloat(item)
+				cfg.DayHours = append(cfg.DayHours, f)
+			}
+		case "daylunch":
+			items, _ := value.([]interface{})
+			for _, item := range items {
+				b, _ := item.(bool)
+				cfg.DayLunch = append(cfg.DayLunch, b)
+			}
+		case "lunchstart":
+			if s, ok := asString(value); ok && s != "" {
+				cfg.LunchStart = s
+			}
+		case "lunchend":
+			if s, ok := asString(value); ok && s != "" {
+				cfg.LunchEnd = s
+			}
 		case "aiprovider", "provider":
 			if s, ok := asString(value); ok && s != "" {
 				cfg.AIProvider = AIProvider(strings.ToLower(s))
@@ -292,6 +274,16 @@ func applyConfigMap(cfg *Config, raw map[string]interface{}) {
 		case "timezone", "timezonelocal", "tz", "time_zone":
 			if s, ok := asString(value); ok && s != "" {
 				cfg.TimeZone = s
+			}
+		case "leavetowardgoal":
+			types, err := asLeaveTypes(value)
+			if err != nil {
+				return fmt.Errorf("config LeaveTowardGoal: %w", err)
+			}
+			cfg.LeaveTowardGoal = types
+		case "vacationdays":
+			if f, ok := asFloat(value); ok && f >= 0 {
+				cfg.VacationDays = f
 			}
 		case "ollamaurl":
 			if s, ok := asString(value); ok && s != "" {
@@ -325,16 +317,31 @@ func applyConfigMap(cfg *Config, raw map[string]interface{}) {
 			if s, ok := asString(value); ok && s != "" {
 				cfg.GeminiAPIKey = s
 			}
-		case "autoclockoutminutes":
-			if i, ok := asInt(value); ok {
-				cfg.AutoClockoutMinutes = i
-			}
 		case "autoarchive":
 			if b, ok := asBool(value); ok {
 				cfg.AutoArchive = b
 			}
 		}
 	}
+	return nil
+}
+
+// asLeaveTypes reads a YAML list such as [vacation, sick]. An empty list means
+// that no leave counts.
+func asLeaveTypes(value interface{}) ([]work.LeaveType, error) {
+	items, ok := value.([]interface{})
+	if !ok {
+		return nil, fmt.Errorf("expected a list such as [vacation, sick, time_off]")
+	}
+	types := []work.LeaveType{}
+	for _, item := range items {
+		t, err := work.ParseLeaveType(fmt.Sprint(item))
+		if err != nil {
+			return nil, err
+		}
+		types = append(types, t)
+	}
+	return types, nil
 }
 
 func normalizeKey(key string) string {
@@ -380,31 +387,6 @@ func asFloat(value interface{}) (float64, bool) {
 			return 0, false
 		}
 		return f, true
-	default:
-		return 0, false
-	}
-}
-
-func asInt(value interface{}) (int, bool) {
-	switch v := value.(type) {
-	case int:
-		return v, true
-	case int64:
-		return int(v), true
-	case uint:
-		return int(v), true
-	case uint64:
-		return int(v), true
-	case float32:
-		return int(v), true
-	case float64:
-		return int(v), true
-	case string:
-		i, err := strconv.Atoi(strings.TrimSpace(v))
-		if err != nil {
-			return 0, false
-		}
-		return i, true
 	default:
 		return 0, false
 	}

@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>Move data · Kairos</title>
+  <link rel="icon" href="icons/icon-32.png">
+  <link rel="stylesheet" href="themes.css">
+  <link rel="stylesheet" href="dashboard.css">
+  <link rel="stylesheet" href="import.css">
+  <link rel="stylesheet" href="move.css">
+  <link rel="stylesheet" href="setup.css">
+  <script src="themes.js"></script>
+</head>
+<body>
+  <header id="top" class="on-panel small">
+    <div class="bar">
+      <img src="icons/icon-48.png" alt="Kairos" width="36" height="36">
+      <h1>Move data</h1>
+      <span class="space"></span>
+      <a class="quiet" href="dashboard.html">Back to the dashboard</a>
+    </div>
+  </header>
+  <p id="error" role="alert"></p>
+
+  <main id="choose">
+    <section id="take" class="on-panel">
+      <h2>Take everything with you</h2>
+      <p>One file with your hours, breaks, leave, holidays, projects, settings and colors.</p>
+      <p id="running" hidden></p>
+      <button type="button" id="export" class="primary">Export everything</button>
+      <p id="exported" role="status" hidden></p>
+      <p class="muted">The file isn't encrypted, so keep it to yourself. API keys are not in it.</p>
+    </section>
+    <section id="bring">
+      <h2>Bring it to this computer</h2>
+      <label id="drop">
+        <input id="file" type="file" accept=".kairos">
+        <svg viewBox="0 0 48 48" aria-hidden="true"><path d="M8 30v10h32V30M24 6v24M15 21.5 24 30l9-8.5"/></svg>
+        <strong>Choose the file or drop it here</strong>
+        <span class="muted">It ends in .kairos. You see what's in it before anything changes.</span>
+      </label>
+    </section>
+  </main>
+
+  <main id="review" hidden>
+    <p id="source" class="muted"></p>
+    <div id="sides"></div>
+    <p id="zone" hidden>The file comes from another time zone, so times will show differently on this computer.</p>
+    <form id="how">
+      <fieldset id="modes">
+        <legend>What should happen to what is here?</legend>
+        <label class="mode"><input type="radio" name="mode" value="replace">
+          <span><strong>Make this computer the same as the file</strong> <small id="replace-text"></small></span></label>
+        <label class="mode"><input type="radio" name="mode" value="merge">
+          <span><strong>Add the file to what is here</strong> <small id="merge-text"></small></span></label>
+        <label class="check" id="settings-row"><input type="checkbox" id="settings"> Also take the settings and colors from the file</label>
+      </fieldset>
+      <footer id="finish">
+        <p id="safe">What is here now is saved first, so you can go back.</p>
+        <button type="button" id="other" class="secondary">Choose another file</button>
+        <button type="submit" id="import" class="primary">Import</button>
+      </footer>
+    </form>
+  </main>
+
+  <main id="done" hidden>
+    <p id="done-figure" class="figure"></p>
+    <p id="done-text"></p>
+    <details id="skipped" hidden><summary></summary><ul></ul></details>
+    <div class="actions">
+      <a href="dashboard.html" class="primary">Open the dashboard</a>
+      <button type="button" id="undo" class="secondary">Undo this import</button>
+    </div>
+    <p class="muted">The two computers don't update each other. Track on one at a time, and export again when you switch.</p>
+  </main>
+
+  <main id="setup" hidden></main>
+
+  <script src="setup.js"></script>
+  <script src="clock.js"></script>
+  <script src="confirm.js"></script>
+  <script src="move.js"></script>
+</body>
+</html>

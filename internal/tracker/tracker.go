@@ -10,8 +10,18 @@ import (
 
 type Tracker struct {
 	db         *storage.Database
+	schedule   work.Schedule      // the newest plan
+	pastPlans  []storage.PastPlan // oldest first
 	weeklyGoal float64
 	nowFn      func() time.Time
+
+	country        Country
+	publicHolidays map[string]string // names by date
+	savedHolidays  []storage.Holiday
+	format         Format
+
+	creditedLeave map[work.LeaveType]bool
+	accounts      []Account
 }
 
 func New(db *storage.Database, weeklyGoal float64) *Tracker {
@@ -30,13 +40,19 @@ func NewWithLocation(db *storage.Database, weeklyGoal float64, loc *time.Locatio
 	if loc == nil {
 		loc = time.Local
 	}
-	return &Tracker{
+	t := &Tracker{
 		db:         db,
 		weeklyGoal: weeklyGoal,
 		nowFn: func() time.Time {
 			return time.Now().In(loc)
 		},
 	}
+	if db != nil {
+		db.SetLeaveAdjuster(t.usedLeave)
+	}
+	t.SetLeaveTowardGoal(work.LeaveTypes)
+	t.SetSchedule(work.EvenSchedule(weeklyGoal))
+	return t
 }
 
 func (t *Tracker) now() time.Time {
@@ -82,14 +98,15 @@ func (t *Tracker) ClockInWithTime(note, timeStr string) (*storage.WorkSession, e
 	// Parse time override if provided
 	if timeStr != "" {
 		startTime, err := parseTimeOnDate(now, timeStr)
-		if err == nil {
-			session.StartTime = startTime
-			session.Date = startTime
-			// Adjust date if time is from previous day (e.g., 8:45 AM when it's evening)
-			if startTime.After(now) {
-				session.Date = session.Date.AddDate(0, 0, -1)
-				session.StartTime = session.StartTime.AddDate(0, 0, -1)
-			}
+		if err != nil {
+			return nil, err
+		}
+		session.StartTime = startTime
+		session.Date = startTime
+		// Adjust date if time is from previous day (e.g., 8:45 AM when it's evening)
+		if startTime.After(now) {
+			session.Date = session.Date.AddDate(0, 0, -1)
+			session.StartTime = session.StartTime.AddDate(0, 0, -1)
 		}
 	}
 
@@ -100,6 +117,8 @@ func (t *Tracker) ClockInWithTime(note, timeStr string) (*storage.WorkSession, e
 	return session, nil
 }
 
+// ClockOut ends a session. The break minutes are lunch, or AutoBreak; breaks that
+// were clocked come on top.
 func (t *Tracker) ClockOut(id string, breakMinutes int, note string) (*storage.WorkSession, error) {
 	return t.ClockOutWithTime(id, breakMinutes, note, "")
 }
@@ -116,16 +135,18 @@ func (t *Tracker) ClockOutWithTime(id string, breakMinutes int, note string, tim
 	endTime := t.now()
 	if timeStr != "" {
 		parsed, err := parseTimeOnDate(session.StartTime, timeStr)
-		if err == nil {
-			if parsed.Before(session.StartTime) {
-				parsed = parsed.Add(24 * time.Hour)
-			}
-			endTime = parsed
+		if err != nil {
+			return nil, err
 		}
+		if parsed.Before(session.StartTime) {
+			parsed = parsed.Add(24 * time.Hour)
+		}
+		endTime = parsed
 	}
 
-	session.EndTime = &endTime
-	session.BreakMinutes = breakMinutes
+	if err := t.closeSession(session, endTime, breakMinutes); err != nil {
+		return nil, err
+	}
 	if note != "" {
 		session.Note = note
 	}
@@ -143,7 +164,7 @@ func parseTimeOnDate(base time.Time, s string) (time.Time, error) {
 			return time.Date(base.Year(), base.Month(), base.Day(), t.Hour(), t.Minute(), t.Second(), 0, base.Location()), nil
 		}
 	}
-	return time.Time{}, fmt.Errorf("invalid time format: %s", s)
+	return time.Time{}, fmt.Errorf("%q is not a time like 08:45, so nothing was changed", s)
 }
 
 func (t *Tracker) GetTodayProgress() (*DayProgress, error) {
@@ -153,10 +174,16 @@ func (t *Tracker) GetTodayProgress() (*DayProgress, error) {
 		return nil, err
 	}
 
+	leave, err := t.leaveSummary(now, now)
+	if err != nil {
+		return nil, err
+	}
+
 	progress := &DayProgress{
-		Date:       now,
-		Sessions:   sessions,
-		TotalHours: 0,
+		Date:         now,
+		Sessions:     sessions,
+		TotalHours:   0,
+		LeaveSummary: leave,
 	}
 
 	for _, s := range sessions {
@@ -195,12 +222,19 @@ func (t *Tracker) computeWeekProgress(weekStart time.Time) (*WeekProgress, error
 		return nil, err
 	}
 
+	leave, err := t.leaveSummary(weekStart, weekEnd)
+	if err != nil {
+		return nil, err
+	}
+
 	progress := &WeekProgress{
-		WeekStart:  weekStart,
-		WeekEnd:    weekEnd,
-		TotalHours: 0,
-		DaysWorked: make(map[string]float64),
-		Sessions:   sessions,
+		WeekStart:    weekStart,
+		planned:      make(map[string]int),
+		WeekEnd:      weekEnd,
+		TotalHours:   0,
+		DaysWorked:   make(map[string]float64),
+		Sessions:     sessions,
+		LeaveSummary: leave,
 	}
 
 	for _, s := range sessions {
@@ -213,8 +247,15 @@ func (t *Tracker) computeWeekProgress(weekStart time.Time) (*WeekProgress, error
 		}
 	}
 
+	goal := 0
+	for day := weekStart; !day.After(weekEnd); day = day.AddDate(0, 0, 1) {
+		minutes := t.PlannedMinutes(day)
+		progress.planned[day.Format("2006-01-02")] = minutes
+		goal += minutes
+	}
 	progress.DaysWorkedCount = len(progress.DaysWorked)
-	progress.RemainingHours = t.weeklyGoal - progress.TotalHours
+	progress.GoalHours = float64(goal) / 60
+	progress.RemainingHours = progress.GoalHours - progress.TotalHours - progress.CreditedLeaveHours
 
 	return progress, nil
 }
@@ -228,10 +269,17 @@ func (t *Tracker) GetMonthlyProgress() (*MonthProgress, error) {
 		return nil, err
 	}
 
+	// Leave covers the whole month, so planned leave shows up too
+	leave, err := t.leaveSummary(monthStart, monthStart.AddDate(0, 1, -1))
+	if err != nil {
+		return nil, err
+	}
+
 	progress := &MonthProgress{
-		Month:      monthStart,
-		TotalHours: 0,
-		WeekHours:  make(map[int]float64),
+		Month:        monthStart,
+		TotalHours:   0,
+		WeekHours:    make(map[int]float64),
+		LeaveSummary: leave,
 	}
 
 	for _, s := range sessions {
@@ -281,59 +329,72 @@ func (t *Tracker) EditSessionSelective(id string, breakMinutes int, breakChanged
 	// Update start time if provided
 	if startTimeStr != "" {
 		newTime, err := parseTimeOnDate(session.StartTime, startTimeStr)
-		if err == nil {
-			session.StartTime = newTime
-			session.Date = newTime
+		if err != nil {
+			return err
 		}
+		session.StartTime = newTime
+		session.Date = newTime
 	}
 
 	// Update end time if provided
 	if endTimeStr != "" {
 		newTime, err := parseTimeOnDate(session.StartTime, endTimeStr)
-		if err == nil {
-			if newTime.Before(session.StartTime) {
-				newTime = newTime.Add(24 * time.Hour)
-			}
-			session.EndTime = &newTime
+		if err != nil {
+			return err
 		}
+		if newTime.Before(session.StartTime) {
+			newTime = newTime.Add(24 * time.Hour)
+		}
+		session.EndTime = &newTime
 	}
 
-	return t.db.UpdateSession(session)
-}
-
-func (t *Tracker) DeleteSession(id string) error {
-	return t.db.DeleteSession(id)
-}
-
-func getWeekStart(t time.Time) time.Time {
-	weekday := int(t.Weekday())
-	if weekday == 0 {
-		weekday = 7
+	if err := t.db.UpdateSession(session); err != nil {
+		return err
 	}
-	return t.AddDate(0, 0, -weekday+1)
+	if session.EndTime == nil {
+		return nil // still running, so nothing recorded has been changed
+	}
+	return t.db.MarkSessionChanged(session.ID, storage.SessionEdited)
 }
+
+// DeleteSession deletes the session with this ID, or the start of it, and returns
+// what was deleted.
+func (t *Tracker) DeleteSession(id string) (*storage.WorkSession, error) {
+	session, err := t.db.GetSessionByID(id)
+	if err != nil {
+		return nil, err
+	}
+	return session, t.db.DeleteSession(session.ID)
+}
+
+func getWeekStart(t time.Time) time.Time { return work.WeekStart(t) }
 
 type DayProgress struct {
 	Date             time.Time
 	Sessions         []storage.WorkSession
-	TotalHours       float64
+	TotalHours       float64 // worked hours only
 	CurrentSessionID string
+	LeaveSummary
 }
 
 type WeekProgress struct {
 	WeekStart       time.Time
 	WeekEnd         time.Time
-	TotalHours      float64
+	TotalHours      float64 // worked hours only
 	DaysWorked      map[string]float64
 	DaysWorkedCount int
-	RemainingHours  float64
+	GoalHours       float64        // planned for this week
+	RemainingHours  float64        // goal minus worked hours and credited leave
+	planned         map[string]int // minutes by day
 	Sessions        []storage.WorkSession
+	LeaveSummary
 }
 
 type MonthProgress struct {
 	Month        time.Time
-	TotalHours   float64
+	TotalHours   float64 // worked hours only
 	DailyAverage float64
 	WeekHours    map[int]float64
 	WeekCount    int
+	LeaveSummary
 }

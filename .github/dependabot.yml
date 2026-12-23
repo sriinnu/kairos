@@ -1,0 +1,24 @@
+# Weekly pull requests for new versions, grouped so that there are few of them.
+# extension/vendor holds copied files that Dependabot can't see. Its README says how to update them.
+version: 2
+updates:
+  - package-ecosystem: gomod
+    directory: /
+    schedule:
+      interval: weekly
+    # New releases wait a week, in case one turns out to be bad. Security fixes don't wait.
+    cooldown:
+      default-days: 7
+    groups:
+      go-modules:
+        patterns: ["*"]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      actions:
+        patterns: ["*"]

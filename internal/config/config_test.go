@@ -166,3 +166,23 @@ func TestConfigValidation(t *testing.T) {
 		})
 	}
 }
+
+func TestLeaveSettings(t *testing.T) {
+	cfg := getDefaultConfig()
+	if len(cfg.LeaveTowardGoal) != 3 {
+		t.Fatalf("all leave types should count by default, got %v", cfg.LeaveTowardGoal)
+	}
+	err := applyConfigMap(cfg, map[string]interface{}{
+		"LeaveTowardGoal": []interface{}{"vacation", "sick"},
+		"VacationDays":    25,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(cfg.LeaveTowardGoal) != 2 || cfg.VacationDays != 25 {
+		t.Errorf("got %v and %v", cfg.LeaveTowardGoal, cfg.VacationDays)
+	}
+	if err := applyConfigMap(cfg, map[string]interface{}{"leave_toward_goal": []interface{}{"holidy"}}); err == nil {
+		t.Error("an unknown leave type should be an error")
+	}
+}

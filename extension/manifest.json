@@ -1,0 +1,42 @@
+{
+  "manifest_version": 3,
+  "name": "Kairos",
+  "version": "0.11.0",
+  "homepage_url": "https://github.com/sriinnu/kairos",
+  "description": "Start and end your Kairos work session, and see today's and this week's hours without lunch. Made by Sriinnu.",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA1SRTDwyc4V5IvylymwKfgWyoKu6LVoZSi5G9LWYV+RIdGq60o910AZH7IaOwWtGDC3EI6fEAk/PrIuU4mZnpxNO16EzFYETaT1w4HhR4APHObSRn/CcKqwsNSqUTGrgznjYs4NldEMi5OW8MAA0h7b/H5Fp3o7mjrbzopO/s8NGKUKu0s+IN9RNDUJ2cWlUU6gEMrivZab8M7RKPFNXdPGLLyF9k918kL4m1VmyBLaV6K+ZnSzOCxMB3sFYcPB+c43XqgS9I37eGaW/Inohr+CAkR7/XHw9Wip07RmTfmlxvkOsLRLxE2C+cYLGnescWFnHg6z9B4JBAxvoPeNGHIQIDAQAB",
+  "minimum_chrome_version": "123",
+  "permissions": [
+    "alarms",
+    "idle",
+    "nativeMessaging",
+    "notifications",
+    "storage"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "icons": {
+    "16": "icons/icon-16.png",
+    "32": "icons/icon-32.png",
+    "48": "icons/icon-48.png",
+    "128": "icons/icon-128.png"
+  },
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "Kairos",
+    "default_icon": {
+      "16": "icons/icon-16.png",
+      "32": "icons/icon-32.png",
+      "48": "icons/icon-48.png",
+      "128": "icons/icon-128.png"
+    }
+  },
+  "commands": {
+    "_execute_action": {
+      "suggested_key": {
+        "default": "Alt+Shift+K"
+      }
+    }
+  }
+}

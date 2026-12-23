@@ -1,0 +1,282 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>Kairos</title>
+  <link rel="icon" href="icons/icon-32.png">
+  <link rel="stylesheet" href="themes.css">
+  <link rel="stylesheet" href="dashboard.css">
+  <script src="themes.js"></script>
+</head>
+<body>
+  <header id="top" class="on-panel">
+    <div class="bar">
+      <img src="icons/icon-48.png" alt="Kairos" width="36" height="36">
+      <nav id="nav" aria-label="Kairos">
+        <button type="button" data-view="overview">Overview</button>
+        <button type="button" data-view="calendar">Calendar</button>
+        <button type="button" data-view="entries">Entries</button>
+        <button type="button" data-view="patterns">Patterns</button>
+      </nav>
+      <p id="mini"></p>
+      <div id="palettes" role="group" aria-label="Colors"></div>
+      <a href="accounts.html" class="quiet">Leave accounts</a>
+      <button type="button" id="open-settings" class="quiet">Settings</button>
+    </div>
+
+    <section id="today" aria-label="Today">
+      <div id="now">
+        <p id="state"></p>
+        <p id="worked-today" class="figure"></p>
+        <p id="note"></p>
+        <p id="parts" class="muted"></p>
+        <p id="limit-hint" class="muted" hidden></p>
+      </div>
+      <div id="today-line">
+        <div id="today-strip" class="strip"></div>
+        <div id="week-line">
+          <p><strong id="week-worked"></strong> <span id="week-goal" class="muted"></span></p>
+          <div id="week-meter" class="meter"><i></i><i class="over"></i></div>
+          <p id="week-left" class="muted"></p>
+          <p id="balance" tabindex="0"><strong></strong> <span class="muted">overtime balance</span></p>
+        </div>
+      </div>
+      <form id="clock">
+        <div id="project-row" hidden>
+          <input id="project" type="text" maxlength="100" list="projects" placeholder="Project" aria-label="Project" autocomplete="off">
+          <button id="project-switch" type="button" class="secondary" hidden>Switch</button>
+        </div>
+        <button id="back" type="button" class="primary"></button>
+        <button id="submit" type="submit"></button>
+        <div id="break-buttons" class="pair">
+          <button type="button" class="secondary" data-break="lunch">Start lunch</button>
+          <button type="button" class="secondary" data-break="break">Take a break</button>
+        </div>
+        <label id="at-row" hidden><span id="at-label"></span>
+          <input id="at" class="time" type="text" inputmode="numeric" placeholder="hh:mm" autocomplete="off"></label>
+        <button id="at-toggle" type="button" class="link"></button>
+      </form>
+    </section>
+  </header>
+
+  <div id="tools">
+    <fieldset id="unit" class="segments">
+      <legend class="hidden">Period</legend>
+      <label><input type="radio" name="unit" value="week"><span>Week</span></label>
+      <label><input type="radio" name="unit" value="month"><span>Month</span></label>
+      <label><input type="radio" name="unit" value="year"><span>Year</span></label>
+    </fieldset>
+    <div class="pager">
+      <button type="button" id="previous" aria-label="Previous period"><svg viewBox="0 0 16 16"><path d="M10 3 5 8l5 5"/></svg></button>
+      <h1><button type="button" id="period" title="Choose a date"></button></h1>
+      <input id="date" type="date" tabindex="-1" aria-hidden="true">
+      <button type="button" id="next" aria-label="Next period"><svg viewBox="0 0 16 16"><path d="m6 3 5 5-5 5"/></svg></button>
+    </div>
+    <button type="button" id="this-period" class="secondary">Today</button>
+    <span class="space"></span>
+    <button type="button" id="import" class="secondary">Import PDF</button>
+    <button type="button" id="move" class="secondary">Move data</button>
+    <button type="button" id="export" class="secondary" popovertarget="export-menu">Export</button>
+    <div id="export-menu" popover>
+      <button type="button" id="hand-in">Timesheet to hand in</button>
+      <button type="button" id="save-markdown">Markdown report</button>
+      <button type="button" id="save-csv">CSV for Excel</button>
+      <button type="button" id="print">Print or save as PDF</button>
+    </div>
+    <button type="button" id="add" class="secondary">Add entry</button>
+  </div>
+  <p id="error" role="alert"></p>
+
+  <main id="overview" hidden>
+    <dl id="figures"></dl>
+    <div class="two">
+      <section>
+        <header><h2 id="hours-title"></h2><div id="hours-key" class="key"></div></header>
+        <div id="hours" class="plot"></div>
+      </section>
+      <section id="plan-section" hidden>
+        <header><h2>Hours to work</h2></header>
+        <dl id="plan"></dl>
+      </section>
+    </div>
+    <section id="balance-section">
+      <header><h2 id="balance-title"></h2></header>
+      <div id="balance-chart" class="plot"></div>
+    </section>
+    <section id="projects-section">
+      <header><h2>By project</h2></header>
+      <table id="project-table">
+        <thead><tr><th scope="col">Project</th><td></td><th scope="col" class="number">Days</th><th scope="col" class="number">Hours</th><th scope="col" class="number">Share</th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </section>
+    <div class="two">
+      <section>
+        <header><h2 id="times-title"></h2></header>
+        <div id="times" class="plot"></div>
+      </section>
+      <section>
+        <header><h2>Leave</h2></header>
+        <ul id="leave-list" class="rows"></ul>
+      </section>
+    </div>
+    <section id="limits-section">
+      <header><h2>Work time limits</h2><a href="limits.html" class="quiet">Change limits</a></header>
+      <ul id="limit-list" class="rows"></ul>
+      <p id="limit-note" class="muted"></p>
+    </section>
+  </main>
+
+  <main id="calendar" hidden>
+    <div id="calendar-key" class="key"></div>
+    <div id="calendar-body"></div>
+  </main>
+
+  <main id="entries" hidden>
+    <div class="filters">
+      <label class="hidden" for="search">Search notes, projects and dates</label>
+      <input id="search" type="search" placeholder="Search notes, projects, dates">
+      <select id="kind" aria-label="Kind of entry">
+        <option value="">Work and leave</option>
+        <option value="work">Work</option>
+        <option value="leave">Leave</option>
+        <option value="changed">Added or edited later</option>
+      </select>
+      <select id="project-filter" aria-label="Project"></select>
+      <p id="found" class="muted"></p>
+    </div>
+    <table id="entry-table">
+      <thead><tr>
+        <th scope="col">Date</th><th scope="col">Time</th><th scope="col" class="project">Project</th><th scope="col" class="number">Lunch</th>
+        <th scope="col" class="number">Breaks</th><th scope="col" class="number">Hours</th><th scope="col" class="note">Note</th>
+      </tr></thead>
+      <tbody></tbody>
+    </table>
+  </main>
+
+  <main id="patterns" hidden>
+    <section>
+      <header><h2>When you are at work</h2><div class="key"><span class="scale">Rarely</span><span class="scale-end">Most weeks</span></div></header>
+      <div id="heat"></div>
+    </section>
+    <div class="two even">
+      <section>
+        <header><h2>Your usual days</h2></header>
+        <table id="weekdays">
+          <thead><tr><th scope="col">Day</th><th scope="col">Start</th><th scope="col">End</th><th scope="col" class="number">Average</th><th scope="col" class="number">Planned</th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </section>
+      <section>
+        <header><h2>Standouts</h2></header>
+        <ul id="standouts" class="rows"></ul>
+      </section>
+    </div>
+  </main>
+
+  <footer id="about">
+    Made by <a href="https://github.com/sriinnu" target="_blank" rel="noopener">Sriinnu</a>
+    · <a href="https://github.com/sriinnu/kairos" target="_blank" rel="noopener">Kairos on GitHub</a>
+    · <span id="version"></span>
+  </footer>
+
+  <main id="setup" hidden>
+    <h1>Connect Kairos</h1>
+    <p id="setup-text">Run this once in PowerShell, in your Kairos folder. Then reload this page.</p>
+    <pre id="setup-command">.\kairos.exe browser install</pre>
+    <p id="setup-linux" class="muted">On Linux, use ./kairos browser install.</p>
+  </main>
+
+  <dialog id="day" aria-labelledby="day-label">
+    <header>
+      <button type="button" id="day-previous" aria-label="Day before"><svg viewBox="0 0 16 16"><path d="M10 3 5 8l5 5"/></svg></button>
+      <h2 id="day-label"></h2>
+      <button type="button" id="day-next" aria-label="Day after"><svg viewBox="0 0 16 16"><path d="m6 3 5 5-5 5"/></svg></button>
+      <button type="button" id="day-close" aria-label="Close"><svg viewBox="0 0 16 16"><path d="m4 4 8 8M12 4l-8 8"/></svg></button>
+    </header>
+    <p id="day-error" role="alert"></p>
+    <p id="day-worked" class="figure"></p>
+    <p id="day-note" class="muted"></p>
+    <p id="day-limits" class="muted" hidden></p>
+    <div id="day-view">
+      <div id="day-strip" class="strip"></div>
+      <ul id="day-entries"></ul>
+      <div class="pair">
+        <button type="button" id="add-work" class="secondary">Add work</button>
+        <button type="button" id="add-leave" class="secondary">Add leave or holiday</button>
+      </div>
+    </div>
+
+    <form id="work-form" hidden>
+      <div class="pair">
+        <label>Start <input id="work-start" class="time" type="text" inputmode="numeric" placeholder="hh:mm" autocomplete="off" required></label>
+        <label>End <input id="work-end" class="time" type="text" inputmode="numeric" placeholder="hh:mm" autocomplete="off"></label>
+      </div>
+      <label class="check" id="next-day-row"><input id="work-next-day" type="checkbox"> Ended the next day</label>
+      <label id="work-lunch-row">Lunch in minutes <input id="work-lunch" type="number" min="0" max="600" required></label>
+      <fieldset id="work-breaks">
+        <legend>Breaks</legend>
+        <ul id="break-list"></ul>
+        <div class="break-add">
+          <input id="break-start" class="time" type="text" inputmode="numeric" placeholder="from" aria-label="Break from" autocomplete="off">
+          <input id="break-end" class="time" type="text" inputmode="numeric" placeholder="to" aria-label="Break to" autocomplete="off">
+          <button id="break-add" type="button" class="secondary">Add break</button>
+        </div>
+      </fieldset>
+      <label>Project <input id="work-project" type="text" maxlength="100" list="projects" placeholder="Optional" autocomplete="off"></label>
+      <label>Note <input id="work-note" type="text" maxlength="500" placeholder="Optional"></label>
+      <button type="submit" class="primary" id="work-save">Save</button>
+      <div class="line">
+        <button type="button" class="link" data-cancel>Cancel</button>
+        <button type="button" class="link danger" id="work-delete">Delete entry</button>
+      </div>
+    </form>
+
+    <form id="leave-form" hidden>
+      <fieldset class="segments" id="leave-types">
+        <legend>Type</legend>
+      </fieldset>
+      <p id="leave-hint" class="muted"></p>
+      <div id="holiday-fields" hidden>
+        <label>Name <input id="holiday-name" type="text" maxlength="100" list="festivals" placeholder="Diwali, company day" autocomplete="off" required></label>
+        <datalist id="festivals"></datalist>
+        <label>Date <input id="holiday-date" type="date" required></label>
+        <fieldset class="segments">
+          <legend>Free</legend>
+          <label><input type="radio" name="free" value="1" checked><span>Whole day</span></label>
+          <label><input type="radio" name="free" value="0.5"><span>Half a day</span></label>
+        </fieldset>
+        <label class="check"><input id="holiday-yearly" type="checkbox"> Every year on this date</label>
+      </div>
+      <fieldset class="segments" id="leave-length">
+        <legend>Length</legend>
+        <label><input type="radio" name="span" value="days" checked><span>Full days</span></label>
+        <label><input type="radio" name="span" value="hours"><span>Some hours</span></label>
+      </fieldset>
+      <label id="until-row">Last day <input id="leave-until" type="date" required></label>
+      <label id="hours-row" hidden>Hours <input id="leave-hours" type="number" min="0.25" max="24" step="0.25" value="2" disabled required></label>
+      <div id="times-row" class="pair" hidden>
+        <label>From <input id="leave-from" class="time" type="text" inputmode="numeric" placeholder="optional" autocomplete="off" disabled></label>
+        <label>To <input id="leave-to" class="time" type="text" inputmode="numeric" placeholder="optional" autocomplete="off" disabled></label>
+      </div>
+      <label id="leave-note-row">Note <input id="leave-note" type="text" maxlength="500" placeholder="Optional"></label>
+      <button type="submit" class="primary" id="leave-save">Save leave</button>
+      <button type="button" class="link" data-cancel>Cancel</button>
+    </form>
+  </dialog>
+
+  <dialog id="settings" aria-label="Settings">
+    <button type="button" id="settings-close" aria-label="Close"><svg viewBox="0 0 16 16"><path d="m4 4 8 8M12 4l-8 8"/></svg></button>
+    <iframe title="Settings"></iframe>
+  </dialog>
+
+  <datalist id="projects"></datalist>
+  <div id="tip" role="tooltip" popover="manual"></div>
+  <script src="clock.js"></script>
+  <script src="confirm.js"></script>
+  <script src="limits.js"></script>
+  <script src="dashboard.js"></script>
+</body>
+</html>

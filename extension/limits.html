@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>Work time limits · Kairos</title>
+  <link rel="icon" href="icons/icon-32.png">
+  <link rel="stylesheet" href="themes.css">
+  <link rel="stylesheet" href="dashboard.css">
+  <link rel="stylesheet" href="limits.css">
+  <script src="themes.js"></script>
+</head>
+<body>
+  <header id="top" class="on-panel small">
+    <div class="bar">
+      <img src="icons/icon-48.png" alt="Kairos" width="36" height="36">
+      <h1>Work time limits</h1>
+      <span class="space"></span>
+      <a class="quiet" href="dashboard.html">Back to the dashboard</a>
+    </div>
+  </header>
+  <p id="error" role="alert"></p>
+
+  <main id="overview" hidden>
+    <form id="form" novalidate>
+      <section id="intro">
+        <h2>Know before a day gets too long</h2>
+        <p>Kairos tells you shortly before a limit, once a day for each kind. These are hints, not legal advice: your contract, collective agreement or kind of work may differ.</p>
+        <label class="line on"><span>Show these hints</span> <input id="on" class="switch" type="checkbox" role="switch"></label>
+      </section>
+
+      <div id="limits">
+        <section>
+          <div class="row">
+            <label for="country">Limits from</label>
+            <select id="country"></select>
+          </div>
+          <p id="country-note" class="muted"></p>
+          <p id="sources" class="muted"></p>
+        </section>
+
+        <section>
+          <header><h2>Your limits</h2><button type="button" id="reset" class="secondary"></button></header>
+          <p class="muted">Change any of them. An empty field means no limit.</p>
+          <div class="row"><label for="limit-day">Hours in a day</label><input id="limit-day" type="text" inputmode="decimal" autocomplete="off" placeholder="None"></div>
+          <div class="row"><label for="limit-week">Hours in a week</label><input id="limit-week" type="text" inputmode="decimal" autocomplete="off" placeholder="None"></div>
+          <div class="row"><label for="limit-rest">Hours of rest between two days</label><input id="limit-rest" type="text" inputmode="decimal" autocomplete="off" placeholder="None"></div>
+        </section>
+
+        <section>
+          <header><h2>Breaks</h2><button type="button" id="add-break" class="secondary">Add a break</button></header>
+          <ul id="breaks"></ul>
+          <p class="muted">Lunch that Kairos takes off by itself counts as a break, so remember to correct it if you worked through.</p>
+        </section>
+
+        <section>
+          <header><h2>Average over several weeks</h2><button type="button" id="add-average" class="secondary">Add an average</button></header>
+          <ul id="averages"></ul>
+          <p class="muted">Vacation and sick leave don't lower the average. The dashboard shows weeks that were over it.</p>
+        </section>
+
+        <section>
+          <div class="row"><label for="early">Tell me this many minutes before</label><input id="early" type="number" min="0" max="240" step="5" required></div>
+          <p class="muted">For the week it is twice as early.</p>
+        </section>
+      </div>
+
+      <footer><button type="submit" id="save" class="primary">Save</button></footer>
+    </form>
+  </main>
+
+  <main id="setup" hidden>
+    <h1>Connect Kairos</h1>
+    <p>Run this once in PowerShell, in your Kairos folder. Then reload this page.</p>
+    <pre>.\kairos.exe browser install</pre>
+  </main>
+
+  <script src="clock.js"></script>
+  <script src="limits.js"></script>
+  <script src="limits-page.js"></script>
+</body>
+</html>

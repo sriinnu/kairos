@@ -19,18 +19,6 @@ type DataQuerier struct {
 	historyPath string
 }
 
-// NewDataQuerier creates a new data querier
-func NewDataQuerier(db *storage.Database, tr *tracker.Tracker) *DataQuerier {
-	if tr == nil {
-		tr = tracker.NewWithLocation(db, work.WeeklyGoalHours, db.Location())
-	}
-	return &DataQuerier{
-		db:          db,
-		tracker:     tr,
-		historyPath: "", // Set via SetHistoryPath if needed
-	}
-}
-
 // NewDataQuerierWithHistory creates a data querier with history support
 func NewDataQuerierWithHistory(db *storage.Database, tr *tracker.Tracker, historyPath string) *DataQuerier {
 	if tr == nil {
@@ -110,7 +98,7 @@ func (dq *DataQuerier) GetWeekSummary() (*QueryResult, error) {
 		return nil, err
 	}
 
-	remainingDays := work.RemainingWorkDaysInWeek(dq.now())
+	remainingDays := progress.RemainingWorkDays(dq.now())
 	dailyTarget := 0.0
 	if remainingDays > 0 && progress.RemainingHours > 0 {
 		dailyTarget = progress.RemainingHours / float64(remainingDays)
@@ -119,12 +107,13 @@ func (dq *DataQuerier) GetWeekSummary() (*QueryResult, error) {
 	goal := dq.weeklyGoal()
 	progressPct := 0.0
 	if goal > 0 {
-		progressPct = (progress.TotalHours / goal) * 100
+		progressPct = ((progress.TotalHours + progress.CreditedLeaveHours) / goal) * 100
 	}
 	data := map[string]interface{}{
 		"week_start":      progress.WeekStart.Format("2006-01-02"),
 		"week_end":        progress.WeekEnd.Format("2006-01-02"),
 		"total_hours":     progress.TotalHours,
+		"leave_hours":     progress.LeaveHours,
 		"weekly_goal":     goal,
 		"remaining_hours": progress.RemainingHours,
 		"days_worked":     progress.DaysWorkedCount,
@@ -138,6 +127,9 @@ func (dq *DataQuerier) GetWeekSummary() (*QueryResult, error) {
 		progress.TotalHours, goal,
 		progressPct,
 		progress.DaysWorkedCount, progress.RemainingHours)
+	if progress.LeaveHours > 0 {
+		summary += fmt.Sprintf(", %.2f hours of leave (%.2f counted toward the goal)", progress.LeaveHours, progress.CreditedLeaveHours)
+	}
 
 	return &QueryResult{
 		QueryType: "week_summary",
@@ -247,12 +239,14 @@ func (dq *DataQuerier) GetWorkStatus() (*QueryResult, error) {
 		"is_working":      active != nil,
 		"today_hours":     dayProgress.TotalHours,
 		"week_hours":      weekProgress.TotalHours,
+		"today_leave":     dayProgress.LeaveHours,
+		"week_leave":      weekProgress.LeaveHours,
 		"weekly_goal":     goal,
 		"remaining_hours": weekProgress.RemainingHours,
-		"remaining_days":  work.RemainingWorkDaysInWeek(dq.now()),
+		"remaining_days":  weekProgress.RemainingWorkDays(dq.now()),
 		"time_now":        dq.now().Format("15:04"),
 		"day_of_week":     dq.now().Weekday().String(),
-		"default_break":   work.GetBreakMinutesForDay(dq.now()),
+		"default_break":   dq.tracker.PlanOn(dq.now()).LunchFor(dq.now()),
 	}
 
 	if active != nil {
@@ -296,7 +290,7 @@ func (dq *DataQuerier) BuildDataContext() (string, error) {
 	sb.WriteString("CURRENT WORK DATA:\n")
 	sb.WriteString(fmt.Sprintf("- %s\n", status.Summary))
 	sb.WriteString(fmt.Sprintf("- %s\n", week.Summary))
-	sb.WriteString(fmt.Sprintf("- Standard break: %d min (0 on Fridays)\n", work.DefaultBreakMinutes))
+	sb.WriteString(fmt.Sprintf("- Work plan: %s\n", dq.tracker.PlanOn(dq.now())))
 
 	if data, ok := week.Data["daily_breakdown"].(map[string]float64); ok && len(data) > 0 {
 		sb.WriteString("- Daily breakdown: ")

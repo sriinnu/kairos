@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>Leave accounts · Kairos</title>
+  <link rel="icon" href="icons/icon-32.png">
+  <link rel="stylesheet" href="themes.css">
+  <link rel="stylesheet" href="dashboard.css">
+  <link rel="stylesheet" href="accounts.css">
+  <script src="themes.js"></script>
+</head>
+<body>
+  <header id="top" class="on-panel small">
+    <div class="bar">
+      <img src="icons/icon-48.png" alt="Kairos" width="36" height="36">
+      <h1>Leave accounts</h1>
+      <span class="space"></span>
+      <a class="quiet" href="dashboard.html">Back to the dashboard</a>
+    </div>
+  </header>
+  <p id="error" role="alert"></p>
+
+  <main id="overview" hidden>
+    <section id="intro">
+      <h2>What do you have left?</h2>
+      <p>Start with what is usual in your country, or add one account at a time. Then enter the balance your company shows you, and Kairos keeps it up to date.</p>
+    </section>
+
+    <section id="accounts-section">
+      <header>
+        <p class="key"><span class="taken">Taken</span><span class="planned">Planned</span><span class="left">Left</span></p>
+        <button type="button" id="add" class="secondary">Add an account</button>
+      </header>
+      <ul id="accounts"></ul>
+    </section>
+
+    <section id="countries-section">
+      <header>
+        <h2>Usual in your country</h2>
+        <label for="country" class="hidden">Country</label>
+        <select id="country"></select>
+      </header>
+      <p id="preset-summary"></p>
+      <ul id="preset" class="rows"></ul>
+      <button type="button" id="use-preset" class="primary"></button>
+      <p id="preset-advice" class="muted">These are starting points, not legal advice. Your contract, collective agreement or region may differ, and you can change every value. Accounts you already have stay as they are.</p>
+      <p id="sources" class="muted"></p>
+    </section>
+  </main>
+
+  <main id="setup" hidden>
+    <h1>Connect Kairos</h1>
+    <p>Run this once in PowerShell, in your Kairos folder. Then reload this page.</p>
+    <pre>.\kairos.exe browser install</pre>
+  </main>
+
+  <dialog id="edit" aria-labelledby="edit-title">
+    <form id="form" aria-labelledby="edit-title">
+      <h1 id="edit-title"></h1>
+      <p id="edit-error" role="alert"></p>
+      <label for="name">Name</label>
+      <input id="name" type="text" maxlength="40" autocomplete="off" required>
+
+      <fieldset>
+        <legend id="balance-legend"></legend>
+        <p id="overtime-hint" class="hint">This is your overtime balance. Changing it here changes it everywhere in Kairos.</p>
+        <div class="fields">
+          <div>
+            <label for="left">Hours left</label>
+            <input id="left" type="text" autocomplete="off" placeholder="Not known yet" aria-describedby="length-hint" data-days="left-days">
+            <small id="left-days"></small>
+          </div>
+          <div>
+            <label for="since">On the morning of</label>
+            <input id="since" type="date">
+          </div>
+        </div>
+        <p id="length-hint" class="hint">Hours such as 150,5 or 7:42, or days such as 25d.</p>
+        <label class="check"><input id="after-planned" type="checkbox"> <span>Planned leave is already taken off this number</span></label>
+        <p id="planned-hint" class="hint">Enter your planned leave in Kairos first. Leave that you add later is taken off again.</p>
+        <div id="earned-field">
+          <label for="earned">Earned so far this year, if your company shows it</label>
+          <input id="earned" type="text" autocomplete="off" data-days="earned-days">
+          <small id="earned-days"></small>
+        </div>
+      </fieldset>
+
+      <fieldset id="rules">
+        <legend>New leave</legend>
+        <div class="segments" role="group" aria-label="When new leave is added">
+          <label><input type="radio" name="accrual" value=""><span>None</span></label>
+          <label><input type="radio" name="accrual" value="yearly"><span>Every year</span></label>
+          <label><input type="radio" name="accrual" value="monthly"><span>Every month</span></label>
+        </div>
+        <div id="rule-fields">
+          <div class="fields">
+            <div>
+              <label for="yearly">Hours a year</label>
+              <input id="yearly" type="text" autocomplete="off" data-days="yearly-days">
+              <small id="yearly-days"></small>
+            </div>
+            <div>
+              <label for="start-day">The leave year starts on</label>
+              <div class="date">
+                <input id="start-day" type="text" inputmode="numeric" maxlength="2" autocomplete="off">
+                <label for="start-month" class="hidden">Month</label>
+                <select id="start-month"></select>
+              </div>
+            </div>
+          </div>
+          <label for="carry">Carried into a new year at most</label>
+          <input id="carry" type="text" autocomplete="off" placeholder="Everything" aria-describedby="carry-hint" data-days="carry-days">
+          <small id="carry-days"></small>
+          <p id="carry-hint" class="hint">Leave it empty if nothing is lost. Enter 0 if unused leave is lost.</p>
+        </div>
+      </fieldset>
+
+      <p id="edit-note" class="hint"></p>
+      <footer>
+        <button type="button" id="remove" class="link danger">Remove</button>
+        <span class="space"></span>
+        <button type="button" id="cancel" class="secondary">Cancel</button>
+        <button type="submit" id="save" class="primary">Save</button>
+      </footer>
+    </form>
+  </dialog>
+
+  <script src="confirm.js"></script>
+  <script src="accounts.js"></script>
+</body>
+</html>

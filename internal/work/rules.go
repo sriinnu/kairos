@@ -2,36 +2,14 @@ package work
 
 import "time"
 
-// =============================================================================
-// WORK RULES CONFIGURATION
-// =============================================================================
-// Edit these values to match your local work regulations.
-// Current defaults: Austrian work rules
-//
-// To customize for your country/company:
-// 1. Change WeeklyGoalHours to your standard work week
-// 2. Change DefaultBreakMinutes to your standard break duration
-// 3. Change FridayBreakMinutes if Friday has different break rules
-// =============================================================================
-
+// What Kairos uses until the person chooses their own hours in Settings or with
+// "kairos setup". They are the usual ones in Austria.
 const (
-	// WeeklyGoalHours - your standard weekly working hours
-	// Austria: 38.5 | Germany: 40 | France: 35 | US: 40
-	WeeklyGoalHours = 38.5
-
-	// DefaultBreakMinutes - standard break duration for Mon-Thu
-	// Austria: 30 minutes mandatory for 6+ hour shifts
+	WeeklyGoalHours     = 38.5
 	DefaultBreakMinutes = 30
-
-	// FridayBreakMinutes - break duration on Fridays
-	// Set to 0 if your workplace has no Friday breaks (common in Austria)
-	FridayBreakMinutes = 0
-
-	// WorkDaysPerWeek - standard work week (typically 5)
-	WorkDaysPerWeek = 5
-
-	// DailyTargetHours - calculated average daily target
-	DailyTargetHours = WeeklyGoalHours / WorkDaysPerWeek
+	FridayBreakMinutes  = 0
+	WorkDaysPerWeek     = 5
+	DailyTargetHours    = WeeklyGoalHours / WorkDaysPerWeek
 )
 
 // GetBreakMinutesForDay returns the appropriate break time based on the day of week
@@ -40,11 +18,6 @@ func GetBreakMinutesForDay(t time.Time) int {
 		return FridayBreakMinutes
 	}
 	return DefaultBreakMinutes
-}
-
-// GetBreakMinutesForToday returns break minutes for today
-func GetBreakMinutesForToday() int {
-	return GetBreakMinutesForDay(time.Now())
 }
 
 // IsWorkDay returns true if the given day is a standard work day (Mon-Fri)

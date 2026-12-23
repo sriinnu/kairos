@@ -1,0 +1,37 @@
+/* What the page for moving data adds to dashboard.css and import.css. */
+#choose { display: grid; grid-template-columns: minmax(300px, 5fr) 7fr; gap: 24px; padding-top: 40px; }
+#choose > section { display: flex; flex-direction: column; margin: 0; }
+#choose h2 { margin-bottom: 12px; font-size: 24px; letter-spacing: -0.01em; }
+#take { gap: 14px; padding: 32px; border-radius: 20px; background: var(--panel); color: var(--text); }
+#take h2 { margin-bottom: 0; }
+#take .primary { margin-top: auto; padding-block: 16px; font-size: 17px; }
+#running { padding: 12px 14px; border-radius: 10px; background: var(--soft); }
+#exported { font-weight: 600; overflow-wrap: anywhere; }
+#exported::before { content: "✓ "; color: var(--worked); }
+#bring { padding: 32px 0 0 8px; }
+#bring #drop { flex: 1; align-content: center; margin: 0; max-width: none; padding: 48px 24px; }
+
+#sides { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; margin: 16px 0 28px; }
+#sides:has(> :only-child) { grid-template-columns: 1fr; }
+main .side { margin: 0; padding: 26px 28px; border-radius: 20px; background: var(--soft); }
+.side.on-panel { background: var(--panel); color: var(--text); }
+.side h2 { color: var(--muted); font-size: 15px; }
+.side .figure { margin: 4px 0 12px; }
+.side ul { display: grid; gap: 4px; }
+#zone { margin-bottom: 24px; color: var(--danger); }
+
+#modes { display: grid; gap: 12px; }
+#modes legend { margin-bottom: 12px; font-size: 17px; font-weight: 600; }
+.mode { display: flex; gap: 14px; padding: 18px 20px; border: 2px solid var(--line); border-radius: 14px; cursor: pointer; }
+.mode:hover { background: var(--soft); }
+.mode:has(:checked) { border-color: var(--worked); }
+.mode input { width: 18px; height: 18px; margin: 2px 0 0; accent-color: var(--worked); }
+.mode small { display: block; margin-top: 2px; color: var(--muted); font-size: 14px; }
+#settings-row { margin-left: 54px; }
+#done details { margin-top: 18px; }
+#done details ul { padding: 8px 0 0 18px; list-style: disc; }
+
+@media (max-width: 820px) {
+  #choose, #sides { grid-template-columns: 1fr; }
+  #bring { padding-left: 0; }
+}

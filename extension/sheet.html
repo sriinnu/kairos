@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>Timesheet · Kairos</title>
+  <link rel="icon" href="icons/icon-32.png">
+  <link rel="stylesheet" href="themes.css">
+  <link rel="stylesheet" href="dashboard.css">
+  <link rel="stylesheet" href="sheet.css">
+  <style id="page-size"></style>
+  <script src="themes.js"></script>
+</head>
+<body>
+  <header id="top" class="on-panel small">
+    <div class="bar">
+      <img src="icons/icon-48.png" alt="Kairos" width="36" height="36">
+      <h1>Timesheet to hand in</h1>
+      <span class="space"></span>
+      <a class="quiet" id="back" href="dashboard.html">Back to the dashboard</a>
+    </div>
+  </header>
+
+  <div id="tools">
+    <fieldset id="unit" class="segments">
+      <legend class="hidden">Period</legend>
+      <label><input type="radio" name="unit" value="week"><span>Week</span></label>
+      <label><input type="radio" name="unit" value="month"><span>Month</span></label>
+    </fieldset>
+    <div class="pager">
+      <button type="button" id="previous" aria-label="Previous period"><svg viewBox="0 0 16 16"><path d="M10 3 5 8l5 5"/></svg></button>
+      <h2><button type="button" id="period" title="Choose a date"></button></h2>
+      <input id="date" type="date" tabindex="-1" aria-hidden="true">
+      <button type="button" id="next" aria-label="Next period"><svg viewBox="0 0 16 16"><path d="m6 3 5 5-5 5"/></svg></button>
+    </div>
+    <span class="space"></span>
+    <button type="button" id="excel" class="secondary">Save for Excel</button>
+    <button type="button" id="print" class="primary">Print or save as PDF</button>
+  </div>
+  <p id="error" role="alert"></p>
+
+  <main id="sheet-page" hidden>
+    <form id="options">
+      <p id="running" hidden></p>
+      <label class="field">Your name <input id="name" type="text" maxlength="80" autocomplete="name"></label>
+      <label class="field" id="project-field" hidden>Project <select id="project"></select></label>
+      <label class="field"><span id="employer-label">Employer</span> <input id="employer" type="text" maxlength="80" autocomplete="off"></label>
+
+      <fieldset id="shown">
+        <legend>On the sheet</legend>
+        <label class="check"><input type="checkbox" name="signatures"> <span>Lines for signatures</span></label>
+        <label class="check whole"><input type="checkbox" name="overtime"> <span>Planned hours and overtime</span></label>
+        <label class="check whole"><input type="checkbox" name="kinds"> <span>Kind of leave <small>Such as vacation or sick leave, and the names of your own holidays. Without it, only “Leave” or “Day off”.</small></span></label>
+        <label class="check"><input type="checkbox" name="notes"> <span>Your notes</span></label>
+        <label class="check whole"><input type="checkbox" name="entries"> <span>Every entry on its own line</span></label>
+        <label class="check whole" id="projects-check"><input type="checkbox" name="projects"> <span>Projects</span></label>
+      </fieldset>
+
+      <fieldset class="choice">
+        <legend>Look</legend>
+        <div class="segments">
+          <label><input type="radio" name="look" value="color"><span>In color</span></label>
+          <label><input type="radio" name="look" value="plain"><span>Black and white</span></label>
+        </div>
+      </fieldset>
+      <fieldset class="choice">
+        <legend>Paper</legend>
+        <div class="segments">
+          <label><input type="radio" name="paper" value="a4"><span>A4</span></label>
+          <label><input type="radio" name="paper" value="letter"><span>US Letter</span></label>
+        </div>
+      </fieldset>
+      <label class="field">Dates <select id="date-style"></select></label>
+      <p class="muted">Kairos remembers these choices on this computer.</p>
+    </form>
+
+    <div id="desk">
+      <article id="paper" aria-label="Preview">
+        <header>
+          <div><p id="paper-kind">Timesheet</p><p id="paper-period"></p></div>
+          <dl id="paper-who"></dl>
+        </header>
+        <table>
+          <thead><tr></tr></thead>
+          <tbody></tbody>
+          <tfoot><tr></tr></tfoot>
+        </table>
+        <dl id="paper-totals"></dl>
+        <p id="paper-notes"></p>
+        <div id="paper-signatures"></div>
+      </article>
+    </div>
+  </main>
+
+  <main id="setup" hidden>
+    <h1>Connect Kairos</h1>
+    <p>Open the Kairos button in the toolbar. It shows how to connect Kairos to the browser.</p>
+  </main>
+
+  <script src="clock.js"></script>
+  <script src="sheet-rows.js"></script>
+  <script src="xlsx.js"></script>
+  <script src="sheet.js"></script>
+</body>
+</html>

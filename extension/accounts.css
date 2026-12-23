@@ -1,0 +1,73 @@
+/* What the leave accounts page adds to dashboard.css. */
+a { color: inherit; }
+.bar h1 { font-size: 18px; }
+.bar a { text-decoration: none; }
+#error:not(:empty) { margin-top: 20px; }
+#overview { max-width: 1080px; }
+#intro { max-width: 62ch; }
+#intro h2 { margin-bottom: 8px; font-size: 34px; letter-spacing: -0.025em; line-height: 1.2; }
+
+/* Each kind of leave has its color from the palette. */
+#accounts li { --color: var(--own-holiday); display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 32px; padding: 26px 0; border-top: 1px solid var(--line); }
+#accounts li:last-child { border-bottom: 1px solid var(--line); }
+#add { margin-left: auto; }
+#accounts .vacation { --color: var(--leave); }
+#accounts .sick { --color: var(--holiday); }
+#accounts .time_off { --color: var(--worked); }
+#accounts h2 { display: flex; align-items: center; gap: 11px; font-size: 20px; overflow-wrap: anywhere; }
+#accounts h2::before { content: ""; flex: none; width: 14px; height: 14px; border-radius: 4px; background: var(--color); }
+#accounts .edit { align-self: start; }
+#accounts .amount { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 14px; }
+#accounts .amount .figure { font-size: 56px; font-variant-numeric: tabular-nums; }
+#accounts .amount .figure small { font-size: 24px; letter-spacing: 0; }
+#accounts .amount .days { font-size: 20px; }
+#accounts .meter { display: flex; gap: 2px; height: 14px; margin: 10px 0 6px; border-radius: 7px; }
+#accounts .meter i { border-radius: 0; background: var(--color); }
+#accounts .meter .taken, .key .taken::before { opacity: 0.35; }
+#accounts .meter .planned, .key .planned::before { background: repeating-linear-gradient(135deg, var(--color) 0 4px, color-mix(in srgb, var(--color) 45%, var(--page)) 4px 8px); }
+#accounts dl { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 6px 40px; }
+#accounts dl div { display: flex; gap: 8px; }
+#accounts dt { color: var(--muted); }
+#accounts dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
+#accounts dd span { color: var(--muted); font-weight: 400; }
+#accounts .rule { grid-column: 1 / -1; margin-top: 4px; color: var(--muted); font-size: 14px; }
+#accounts .lapses { color: var(--danger); }
+.key { --color: var(--leave); }
+.key .left::before { background: var(--color); }
+.key .taken::before { background: var(--color); }
+.key .planned::before { height: 11px; border-radius: 3px; vertical-align: -1px; }
+
+#countries-section { max-width: 760px; }
+#preset { margin: 14px 0 20px; }
+#preset small { max-width: 68ch; }
+#use-preset { width: auto; min-width: 240px; margin-bottom: 14px; }
+#countries-section > .muted { font-size: 14px; }
+#sources { margin-top: 8px; }
+#sources a { text-underline-offset: 3px; }
+
+#edit { width: min(520px, 100vw); max-height: 94dvh; margin: auto; padding: 28px; border-radius: 16px; overscroll-behavior: contain; }
+#edit::backdrop { overflow: hidden; overscroll-behavior: contain; }
+#edit h1 { margin-bottom: 16px; font-size: 24px; letter-spacing: -0.02em; }
+#edit fieldset { margin-top: 26px; }
+#edit legend { padding: 0; margin-bottom: 10px; font-size: 17px; font-weight: 600; }
+#edit label:not(.segments label, .check) { display: block; margin-bottom: 5px; color: var(--muted); font-size: 14px; }
+#edit input:not([type="radio"], [type="checkbox"]) { width: 100%; font-size: 16px; }
+#edit small { display: block; min-height: 20px; margin-top: 3px; color: var(--muted); font-size: 14px; }
+.fields { display: grid; grid-template-columns: 1fr 1fr; gap: 0 16px; }
+.date { display: grid; grid-template-columns: 56px 1fr; gap: 8px; }
+.date select { min-width: 0; }
+.hint { color: var(--muted); font-size: 14px; }
+#edit .check { margin-top: 14px; }
+#planned-hint { margin: 4px 0 14px 27px; }
+#overtime-hint { margin-bottom: 14px; }
+#rule-fields { margin-top: 16px; }
+#edit-note { margin-top: 20px; }
+#edit-note:empty { display: none; }
+#edit-error:not(:empty) { margin-bottom: 14px; padding: 11px 14px; border-radius: 8px; background: var(--soft); color: var(--danger); }
+#edit footer { display: flex; align-items: center; gap: 12px; margin-top: 26px; }
+#edit footer .primary { width: auto; min-width: 110px; padding-block: 9px; }
+
+@media (max-width: 720px) {
+  #accounts .amount .figure { font-size: 44px; }
+  #edit { padding: 20px; }
+}

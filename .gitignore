@@ -1,35 +1,44 @@
-# Binaries
+# Programs and packages
 /kairos
-./kairos
 /samaya
 *.exe
+*.zip
 
-# Data
-*.db
-*.sqlite3
+# Your hours: the database, backups, exports and archived months.
+# These must never be committed.
+/.kairos/
+.samaya/
 /data/
 /history/
-.samaya/
-/.kairos/
+*.db
+*.db-*
+*.sqlite3
+*.kairos
+/_backup*/
 
-# IDE
+# Reports and timesheets saved in this folder
+/*.csv
+/*.html
+/*.json
+/*.pdf
+/*.svg
+!/logo.svg
+
+# Reports and notes in Markdown. Documentation goes in docs.
+/*.md
+!/README.md
+
+# Editors and systems
 .idea/
 .vscode/
 *.swp
-
-# OS
 .DS_Store
 Thumbs.db
 
 # Go
 *.test
 *.out
-coverage.out
 go.work
 
-# Markdown (except README)
-*.md
-!README.md
-
-# Config
+# Settings with secrets
 .env

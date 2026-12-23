@@ -1,0 +1,96 @@
+/* What the timesheet page adds to dashboard.css. */
+.bar h1 { font-size: 18px; }
+#tools .primary { width: auto; padding-block: 9px; }
+#error:not(:empty) { margin-top: 12px; }
+#sheet-page { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 48px; align-items: start; }
+
+#options { display: grid; gap: 18px; padding-top: 8px; }
+#running { padding: 12px 14px; border-radius: 10px; background: var(--soft); }
+.field { display: grid; gap: 5px; color: var(--muted); font-size: 14px; }
+.field :is(input, select) { width: 100%; color: var(--text); font-size: 15px; }
+#options legend { padding: 0; margin-bottom: 8px; color: var(--muted); font-size: 14px; }
+#shown { display: grid; gap: 10px; }
+#shown .check { align-items: start; }
+#shown .check input { flex: none; margin: 2px 0 0; }
+#shown small { display: block; color: var(--muted); font-size: 13px; }
+
+/* The sheet is paper, so it stays light in dark mode too. It has the size of the
+   real page, and the same margins as @page in sheet.js. */
+#desk { padding: 28px; border-radius: 16px; background: var(--soft); overflow: auto; }
+#paper {
+  --row: 1mm;
+  --band: var(--ink);
+  --on-band: #ffffff;
+  --on-band-soft: var(--panel-muted);
+  --tint: color-mix(in srgb, var(--ink) 5%, white);
+  --rule: color-mix(in srgb, var(--ink) 16%, white);
+  color-scheme: light;
+  width: var(--paper-width);
+  min-height: var(--paper-height);
+  margin: 0 auto;
+  padding: 12mm 14mm;
+  background: #ffffff;
+  box-shadow: 0 1px 2px rgb(8 11 26 / 0.12), 0 12px 32px rgb(8 11 26 / 0.14);
+  color: var(--ink);
+  font-size: 9.5pt;
+  line-height: 1.3;
+}
+#paper > header { display: flex; justify-content: space-between; gap: 10mm; padding: 5mm 6mm; border-radius: 3mm; background: var(--band); color: var(--on-band); }
+#paper-kind { color: var(--accent); font-size: 11pt; font-weight: 600; }
+#paper-period { font-size: 23pt; font-weight: 600; line-height: 1.15; letter-spacing: -0.025em; white-space: nowrap; }
+#paper-who { display: grid; grid-template-columns: auto auto; gap: 0.8mm 4mm; align-content: end; min-width: 0; }
+#paper-who dt { color: var(--on-band-soft); }
+#paper-who dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
+
+#paper table { margin-top: 4mm; }
+#paper :is(th, td) { padding: var(--row) 0 var(--row) 4mm; font-size: 9.5pt; line-height: 1.3; text-align: right; vertical-align: baseline; white-space: nowrap; }
+#paper :is(th, td):first-child { padding-left: 2mm; }
+#paper :is(th, td).text { text-align: left; }
+#paper :is(th, td).wide { width: 45%; padding-right: 2mm; padding-left: 7mm; white-space: normal; overflow-wrap: anywhere; }
+#paper th { padding-block: 1.4mm; color: color-mix(in srgb, var(--ink) 72%, white); font-size: 8.5pt; }
+#paper tbody tr { border: 0; break-inside: avoid; }
+#paper tbody tr.day { border-top: 0.2mm solid var(--rule); }
+#paper tbody tr.week { border-top: 0.4mm solid color-mix(in srgb, var(--ink) 55%, white); }
+#paper tbody tr.free { background: var(--tint); }
+#paper td.worked { font-weight: 600; }
+#paper sup { font-size: 6.5pt; line-height: 0; }
+#paper tfoot { display: table-row-group; }
+#paper tfoot tr { border-top: 0.5mm solid var(--ink); }
+#paper tfoot td { padding-block: 1.6mm; font-weight: 700; }
+#paper .remark { margin-right: 3mm; }
+#paper .remark::before { content: ""; display: inline-block; width: 2.4mm; height: 2.4mm; margin-right: 1.6mm; border-radius: 0.7mm; background: var(--leave); vertical-align: -0.1mm; }
+#paper .remark.holiday::before { background: var(--holiday); }
+#paper .remark.own::before { background: var(--own-holiday); }
+#paper .note { color: color-mix(in srgb, var(--ink) 75%, white); }
+
+#paper-totals { display: flex; flex-wrap: wrap; gap: 3mm 6.5mm; margin-top: 4mm; padding: 0 2mm; break-inside: avoid; font-variant-numeric: tabular-nums; }
+#paper-totals dt { color: color-mix(in srgb, var(--ink) 72%, white); font-size: 8.5pt; }
+#paper-totals dd { margin: 0; font-size: 13.5pt; font-weight: 600; line-height: 1.25; letter-spacing: -0.02em; }
+#paper-totals small { display: block; font-size: 8.5pt; font-weight: 400; letter-spacing: 0; }
+#paper-notes { margin-top: 3mm; padding: 0 2mm; color: color-mix(in srgb, var(--ink) 72%, white); font-size: 8pt; }
+#paper-notes:empty { display: none; }
+#paper-signatures { display: grid; grid-template-columns: 1fr 1fr; gap: 14mm; margin-top: calc(9mm + 6 * var(--row)); padding: 0 2mm; break-inside: avoid; }
+#paper-signatures p { padding-top: 1.2mm; border-top: 0.25mm solid var(--ink); font-size: 8.5pt; }
+
+#paper.plain {
+  --ink: #000000;
+  --band: none;
+  --on-band: #000000;
+  --on-band-soft: #444444;
+  --accent: #000000;
+  --tint: #f1f1f1;
+}
+#paper.plain > header { padding: 0 2mm 2mm; border-radius: 0; }
+#paper.plain .remark::before { content: none; }
+
+@media (max-width: 1180px) {
+  #sheet-page { grid-template-columns: 1fr; }
+  #options { max-width: 420px; }
+}
+@media print {
+  body { background: #ffffff; }
+  #top, #tools, #error, #options { display: none !important; }
+  #sheet-page { display: block; max-width: none; }
+  #desk { padding: 0; border-radius: 0; background: none; overflow: visible; }
+  #paper { width: auto; min-height: 0; padding: 0; box-shadow: none; }
+}

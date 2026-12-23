@@ -1,7 +1,9 @@
 package mcp
 
 import (
+	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -20,7 +22,7 @@ type Memory struct {
 	UpdatedAt time.Time `json:"updated_at"`
 }
 
-func initMemoriesTable(db *storage.Database) {
+func initMemoriesTable(db *storage.Database) error {
 	query := `
 	CREATE TABLE IF NOT EXISTS memories (
 		id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -31,13 +33,42 @@ func initMemoriesTable(db *storage.Database) {
 		created_at TEXT,
 		updated_at TEXT
 	)`
-	db.Exec(query)
+	return db.Exec(query)
+}
+
+// hasMemory reports whether something is stored under a key.
+func hasMemory(db *storage.Database, key string) (bool, error) {
+	var found bool
+	err := db.QueryRow("SELECT EXISTS (SELECT 1 FROM memories WHERE key = ?)", key).Scan(&found)
+	return found, err
+}
+
+// scanMemory reads the columns key, value, category, tags, created_at, updated_at.
+func scanMemory(scan func(...interface{}) error) (Memory, error) {
+	var m Memory
+	var tags, created, updated string
+	if err := scan(&m.Key, &m.Value, &m.Category, &tags, &created, &updated); err != nil {
+		return m, err
+	}
+	json.Unmarshal([]byte(tags), &m.Tags)
+	// The database gives them back as text.
+	m.CreatedAt, _ = time.Parse(time.RFC3339, created)
+	m.UpdatedAt, _ = time.Parse(time.RFC3339, updated)
+	return m, nil
 }
 
 func handlePersist(db *storage.Database, args map[string]interface{}) (interface{}, error) {
-	initMemoriesTable(db)
+	if err := initMemoriesTable(db); err != nil {
+		return nil, err
+	}
 
 	action, _ := args["action"].(string)
+	switch action {
+	case "store", "retrieve", "delete", "update":
+		if key, _ := args["key"].(string); key == "" {
+			return nil, fmt.Errorf("%s needs a key", action)
+		}
+	}
 
 	switch action {
 	case "store":
@@ -76,13 +107,16 @@ func persistStore(db *storage.Database, args map[string]interface{}) (interface{
 	now := time.Now().Format(time.RFC3339)
 
 	// Check if exists
-	var existingCreated string
-	db.QueryRow("SELECT created_at FROM memories WHERE key = ?", key).Scan(&existingCreated)
-
-	if existingCreated != "" {
+	exists, err := hasMemory(db, key)
+	if err != nil {
+		return nil, err
+	}
+	if exists {
 		// Update
-		db.Exec("UPDATE memories SET value=?, category=?, tags=?, updated_at=? WHERE key=?",
-			value, category, string(tagsJSON), now, key)
+		if err := db.Exec("UPDATE memories SET value=?, category=?, tags=?, updated_at=? WHERE key=?",
+			value, category, string(tagsJSON), now, key); err != nil {
+			return nil, err
+		}
 		return map[string]interface{}{
 			"action":     "update",
 			"key":        key,
@@ -91,29 +125,28 @@ func persistStore(db *storage.Database, args map[string]interface{}) (interface{
 	}
 
 	// Insert
-	db.Exec("INSERT INTO memories (key, value, category, tags, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)",
-		key, value, category, string(tagsJSON), now, now)
+	if err := db.Exec("INSERT INTO memories (key, value, category, tags, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)",
+		key, value, category, string(tagsJSON), now, now); err != nil {
+		return nil, err
+	}
 
 	return map[string]interface{}{
-		"action":     "store",
-		"key":        key,
-		"stored_at":  now,
-		"category":   category,
-		"tags":       tags,
+		"action":    "store",
+		"key":       key,
+		"stored_at": now,
+		"category":  category,
+		"tags":      tags,
 	}, nil
 }
 
 func persistRetrieve(db *storage.Database, args map[string]interface{}) (interface{}, error) {
 	key, _ := args["key"].(string)
 
-	var memory Memory
-	var tags string
-
-	err := db.QueryRow(
-		"SELECT key, value, category, tags, created_at, updated_at FROM memories WHERE key = ?",
-		key,
-	).Scan(&memory.Key, &memory.Value, &memory.Category, &tags, &memory.CreatedAt, &memory.UpdatedAt)
-
+	memory, err := scanMemory(db.QueryRow(
+		"SELECT key, value, category, tags, created_at, updated_at FROM memories WHERE key = ?", key).Scan)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return nil, err
+	}
 	if err != nil {
 		return map[string]interface{}{
 			"found": false,
@@ -121,15 +154,14 @@ func persistRetrieve(db *storage.Database, args map[string]interface{}) (interfa
 		}, nil
 	}
 
-	json.Unmarshal([]byte(tags), &memory.Tags)
 	return map[string]interface{}{
-		"found":     true,
-		"key":       memory.Key,
-		"value":     memory.Value,
-		"category":  memory.Category,
-		"tags":      memory.Tags,
-		"created":   memory.CreatedAt,
-		"updated":   memory.UpdatedAt,
+		"found":    true,
+		"key":      memory.Key,
+		"value":    memory.Value,
+		"category": memory.Category,
+		"tags":     memory.Tags,
+		"created":  memory.CreatedAt,
+		"updated":  memory.UpdatedAt,
 	}, nil
 }
 
@@ -198,17 +230,23 @@ func persistList(db *storage.Database, args map[string]interface{}) (interface{}
 	}
 
 	return map[string]interface{}{
-		"count":     len(memories),
+		"count":    len(memories),
 		"memories": memories,
 	}, nil
 }
 
 func persistDelete(db *storage.Database, args map[string]interface{}) (interface{}, error) {
 	key, _ := args["key"].(string)
-	db.Exec("DELETE FROM memories WHERE key = ?", key)
+	existed, err := hasMemory(db, key)
+	if err != nil {
+		return nil, err
+	}
+	if err := db.Exec("DELETE FROM memories WHERE key = ?", key); err != nil {
+		return nil, err
+	}
 
 	return map[string]interface{}{
-		"deleted":    true,
+		"deleted":    existed,
 		"key":        key,
 		"deleted_at": time.Now().Format(time.RFC3339),
 	}, nil
@@ -230,11 +268,17 @@ func persistUpdate(db *storage.Database, args map[string]interface{}) (interface
 	tagsJSON, _ := json.Marshal(tags)
 	now := time.Now().Format(time.RFC3339)
 
-	db.Exec("UPDATE memories SET value=?, category=?, tags=?, updated_at=? WHERE key=?",
-		value, category, string(tagsJSON), now, key)
+	exists, err := hasMemory(db, key)
+	if err != nil {
+		return nil, err
+	}
+	if err := db.Exec("UPDATE memories SET value=?, category=?, tags=?, updated_at=? WHERE key=?",
+		value, category, string(tagsJSON), now, key); err != nil {
+		return nil, err
+	}
 
 	return map[string]interface{}{
-		"updated":    true,
+		"updated":    exists,
 		"key":        key,
 		"updated_at": now,
 	}, nil
@@ -242,27 +286,15 @@ func persistUpdate(db *storage.Database, args map[string]interface{}) (interface
 
 func persistCleanup(db *storage.Database, args map[string]interface{}) (interface{}, error) {
 	olderThan, _ := args["older_than"].(string)
-
-	var query string
-	var params []interface{}
-
-	if olderThan != "" {
-		t, err := time.Parse("2006-01-02", olderThan)
-		if err == nil {
-			query = "DELETE FROM memories WHERE created_at < ?"
-			params = append(params, t.Format(time.RFC3339))
-		}
+	if _, err := time.Parse("2006-01-02", olderThan); err != nil {
+		return nil, fmt.Errorf("cleanup needs older_than as YYYY-MM-DD")
 	}
-
-	if query == "" {
-		// Delete all without created_at (cleanup orphaned)
-		db.Exec("DELETE FROM memories WHERE key = ''")
+	if err := db.Exec("DELETE FROM memories WHERE substr(created_at, 1, 10) < ?", olderThan); err != nil {
+		return nil, err
 	}
-
-	_ = db.Exec(query, params...)
 	return map[string]interface{}{
-		"cleaned":     true,
-		"cleaned_at":  time.Now().Format(time.RFC3339),
+		"cleaned":    true,
+		"cleaned_at": time.Now().Format(time.RFC3339),
 	}, nil
 }
 
@@ -277,10 +309,10 @@ func getAllMemories(db *storage.Database) ([]Memory, error) {
 
 	var memories []Memory
 	for rows.Next() {
-		var memory Memory
-		var tags string
-		rows.Scan(&memory.Key, &memory.Value, &memory.Category, &tags, &memory.CreatedAt, &memory.UpdatedAt)
-		json.Unmarshal([]byte(tags), &memory.Tags)
+		memory, err := scanMemory(rows.Scan)
+		if err != nil {
+			return nil, err
+		}
 		memories = append(memories, memory)
 	}
 

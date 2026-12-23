@@ -1,0 +1,402 @@
+[
+  {
+    "country": "AU",
+    "name": "Australia",
+    "summary": "4 weeks of annual leave and 10 days of sick leave, both building up and carried over.",
+    "accounts": [
+      {
+        "type": "vacation",
+        "name": "Annual leave",
+        "weeks": 4,
+        "accrual": "monthly",
+        "yearStart": "01-01",
+        "note": "4 weeks a year for full-time and part-time staff. It builds up as you work, and unused leave rolls over."
+      },
+      {
+        "type": "sick",
+        "name": "Sick and carer's leave",
+        "weeks": 2,
+        "accrual": "monthly",
+        "yearStart": "01-01",
+        "note": "10 days a year for full-time staff. Unused leave carries over."
+      }
+    ],
+    "sources": [
+      {
+        "title": "Fair Work Ombudsman: annual leave",
+        "url": "https://www.fairwork.gov.au/leave/annual-leave"
+      },
+      {
+        "title": "Fair Work Ombudsman: sick and carer's leave",
+        "url": "https://www.fairwork.gov.au/leave/sick-and-carers-leave/paid-sick-and-carers-leave"
+      }
+    ]
+  },
+  {
+    "country": "AT",
+    "name": "Austria",
+    "summary": "5 weeks of vacation, time in lieu, and the Freizeitoption if your collective agreement has it.",
+    "accounts": [
+      {
+        "type": "vacation",
+        "name": "Vacation",
+        "weeks": 5,
+        "accrual": "yearly",
+        "yearStart": "01-01",
+        "note": "30 working days counting Saturdays, or 25 in a five-day week; 36 or 30 from the 25th year of service. The leave year often starts on the day you joined. Unused leave expires two years after the end of its leave year. Sickness of more than three calendar days during vacation is not vacation."
+      },
+      {
+        "type": "time_off",
+        "name": "Time in lieu",
+        "note": "Zeitausgleich. This is your overtime balance."
+      },
+      {
+        "name": "Freizeitoption",
+        "note": "Extra time off in place of part of a pay rise, if you agreed to it. The amount is in your agreement."
+      }
+    ],
+    "sources": [
+      {
+        "title": "WKO: Urlaubsanspruch",
+        "url": "https://www.wko.at/arbeitsrecht/urlaubsanspruch"
+      },
+      {
+        "title": "WKO: Urlaub und Krankenstand",
+        "url": "https://www.wko.at/vlbg/arbeitsrecht-sozialrecht/urlaub-und-krankenstand"
+      },
+      {
+        "title": "WKO: Freizeitoption (PDF, 2016)",
+        "url": "https://wko.at/ooe/gewerbe-handwerk/fahrzeugtechnik/die-freizeitoption-fuer-arbeiterinnen--erlaeuterungen-zum-m.pdf"
+      }
+    ]
+  },
+  {
+    "country": "CA",
+    "name": "Canada",
+    "summary": "2 weeks of vacation in federally regulated jobs. Other jobs follow their province.",
+    "accounts": [
+      {
+        "type": "vacation",
+        "name": "Vacation",
+        "weeks": 2,
+        "accrual": "yearly",
+        "yearStart": "01-01",
+        "note": "2 weeks after one year, 3 after 5 years and 4 after 10, in federally regulated jobs. Provinces have their own rules."
+      },
+      {
+        "type": "time_off",
+        "name": "Banked overtime",
+        "note": "If your employer lets you bank overtime. This is your overtime balance."
+      }
+    ],
+    "sources": [
+      {
+        "title": "Government of Canada: vacations",
+        "url": "https://www.canada.ca/en/services/jobs/workplace/federal-labour-standards/vacations-holidays.html"
+      }
+    ]
+  },
+  {
+    "country": "FR",
+    "name": "France",
+    "summary": "5 weeks of paid leave, earned month by month from June.",
+    "accounts": [
+      {
+        "type": "vacation",
+        "name": "Congés payés",
+        "weeks": 5,
+        "accrual": "monthly",
+        "yearStart": "06-01",
+        "note": "2.5 working days a month counting Saturdays, 5 weeks a year. Without an agreement the leave year runs from 1 June to 31 May."
+      },
+      {
+        "name": "RTT",
+        "note": "Days off for a week longer than 35 hours, if your company agreement has them. The amount is in the agreement."
+      }
+    ],
+    "sources": [
+      {
+        "title": "Business France: workplace leave",
+        "url": "https://welcome.businessfrance.fr/en/setting-up-a-business/discovering-labor-law/organizing-the-employment-relationship/working-times/workplace-leave/"
+      }
+    ]
+  },
+  {
+    "country": "DE",
+    "name": "Germany",
+    "summary": "4 weeks of vacation by law. Many contracts give more.",
+    "accounts": [
+      {
+        "type": "vacation",
+        "name": "Vacation",
+        "weeks": 4,
+        "accrual": "yearly",
+        "yearStart": "01-01",
+        "note": "24 working days counting Saturdays, or 20 in a five-day week. Leave is meant for its calendar year. If it is carried over, it usually has to be taken by 31 March."
+      },
+      {
+        "type": "time_off",
+        "name": "Time in lieu",
+        "note": "Überstundenausgleich. This is your overtime balance."
+      }
+    ],
+    "sources": [
+      {
+        "title": "IHK Stuttgart: Urlaub",
+        "url": "https://www.ihk.de/stuttgart/fuer-unternehmen/recht-und-steuern/arbeitsrecht/rund-um-den-urlaub-677430"
+      }
+    ]
+  },
+  {
+    "country": "IN",
+    "name": "India",
+    "summary": "Earned, casual and sick leave. States and companies differ a lot.",
+    "accounts": [
+      {
+        "type": "vacation",
+        "name": "Earned leave",
+        "days": 15,
+        "carryDays": 30,
+        "accrual": "yearly",
+        "yearStart": "01-01",
+        "note": "One day for every 20 days worked, here for 300 work days. Under the 2020 labour code up to 30 unused days are carried over; Maharashtra allows 45."
+      },
+      {
+        "name": "Casual leave",
+        "days": 8,
+        "carryDays": 0,
+        "accrual": "yearly",
+        "yearStart": "01-01",
+        "note": "8 days a year in Maharashtra. Unused days lapse at the end of the year."
+      },
+      {
+        "type": "sick",
+        "name": "Sick leave",
+        "note": "This depends on your state and company. Enter your days a year."
+      }
+    ],
+    "sources": [
+      {
+        "title": "factoHR: labour code, annual leave",
+        "url": "https://factohr.com/occupational-safety-health-and-working-conditions-code/"
+      },
+      {
+        "title": "factoHR: Maharashtra Shops and Establishments Act",
+        "url": "https://factohr.com/maharashtra-shops-and-establishments-act/"
+      },
+      {
+        "title": "India Briefing: Maharashtra",
+        "url": "https://www.india-briefing.com/news/maharashtra-shops-and-establishment-act-of-2017-15439.html/"
+      }
+    ]
+  },
+  {
+    "country": "IE",
+    "name": "Ireland",
+    "summary": "4 working weeks of annual leave.",
+    "accounts": [
+      {
+        "type": "vacation",
+        "name": "Annual leave",
+        "weeks": 4,
+        "accrual": "yearly",
+        "yearStart": "01-01",
+        "note": "4 working weeks for most people. Unused leave can usually be taken in the 6 months after the leave year."
+      }
+    ],
+    "sources": [
+      {
+        "title": "Workplace Relations Commission: leave",
+        "url": "https://www.workplacerelations.ie/en/what_you_should_know/leave"
+      }
+    ]
+  },
+  {
+    "country": "IT",
+    "name": "Italy",
+    "summary": "4 weeks of vacation. Collective agreements often add more.",
+    "accounts": [
+      {
+        "type": "vacation",
+        "name": "Ferie",
+        "weeks": 4,
+        "accrual": "monthly",
+        "yearStart": "01-01",
+        "note": "At least 4 weeks. Two of them belong in the year they are earned, the others within 18 months after it."
+      }
+    ],
+    "sources": [
+      {
+        "title": "WageIndicator Italy: ferie",
+        "url": "https://wageindicator.org/it-it/lavoro-in-italia/diritto-del-lavoro/ferie-e-festivita"
+      }
+    ]
+  },
+  {
+    "country": "JP",
+    "name": "Japan",
+    "summary": "10 days of paid leave after half a year, rising to 20.",
+    "accounts": [
+      {
+        "type": "vacation",
+        "name": "Paid leave",
+        "days": 10,
+        "carryDays": 10,
+        "accrual": "yearly",
+        "yearStart": "01-01",
+        "note": "10 days after 6 months, then 11, 12, 14, 16, 18 and 20 days with each further year. Set the leave year to the day you get yours. Unused days are kept for one more year."
+      },
+      {
+        "type": "time_off",
+        "name": "Substitute days off",
+        "note": "If your company gives them. This is your overtime balance."
+      }
+    ],
+    "sources": [
+      {
+        "title": "Osaka Labour Bureau: annual paid leave (PDF)",
+        "url": "https://jsite.mhlw.go.jp/osaka-roudoukyoku/library/osaka-roudoukyoku/doc/foreign/pdf/yukyu_english.pdf"
+      }
+    ]
+  },
+  {
+    "country": "NL",
+    "name": "Netherlands",
+    "summary": "4 times your weekly hours of holiday. Many contracts add more.",
+    "accounts": [
+      {
+        "type": "vacation",
+        "name": "Statutory holiday",
+        "weeks": 4,
+        "accrual": "yearly",
+        "yearStart": "01-01",
+        "note": "4 times your weekly hours. It usually expires 6 months after the end of the year."
+      },
+      {
+        "name": "Extra holiday",
+        "note": "Days on top of the statutory ones, if your contract has them. They expire after 5 years."
+      }
+    ],
+    "sources": [
+      {
+        "title": "Business.gov.nl: holiday entitlement",
+        "url": "https://business.gov.nl/regulations/holiday-entitlement/"
+      }
+    ]
+  },
+  {
+    "country": "ES",
+    "name": "Spain",
+    "summary": "30 calendar days of vacation, about 22 work days.",
+    "accounts": [
+      {
+        "type": "vacation",
+        "name": "Vacaciones",
+        "days": 22,
+        "accrual": "yearly",
+        "yearStart": "01-01",
+        "note": "At least 30 calendar days, about 22 work days in a five-day week. They are meant for the calendar year."
+      }
+    ],
+    "sources": [
+      {
+        "title": "PayFit: días naturales de vacaciones",
+        "url": "https://payfit.com/es/contenido-practico/dias-naturales-vacaciones/"
+      }
+    ]
+  },
+  {
+    "country": "CH",
+    "name": "Switzerland",
+    "summary": "4 weeks of vacation, or 5 up to the age of 20.",
+    "accounts": [
+      {
+        "type": "vacation",
+        "name": "Vacation",
+        "weeks": 4,
+        "accrual": "yearly",
+        "yearStart": "01-01",
+        "note": "At least 4 weeks, or 5 up to the age of 20."
+      },
+      {
+        "type": "time_off",
+        "name": "Time in lieu",
+        "note": "This is your overtime balance."
+      }
+    ],
+    "sources": [
+      {
+        "title": "ch.ch: holidays",
+        "url": "https://ch.ch/en/holidays-and-public-holidays"
+      }
+    ]
+  },
+  {
+    "country": "GB",
+    "name": "United Kingdom",
+    "summary": "5.6 weeks of holiday, which can include the bank holidays.",
+    "accounts": [
+      {
+        "type": "vacation",
+        "name": "Annual leave",
+        "weeks": 4,
+        "accrual": "yearly",
+        "yearStart": "01-01",
+        "note": "The law gives 5.6 weeks, 28 days in a five-day week, and an employer can count the 8 bank holidays in it. Kairos plans no work on bank holidays, so this is 4 weeks. Enter 5.6 weeks if yours come on top."
+      },
+      {
+        "type": "time_off",
+        "name": "TOIL",
+        "note": "Time off in lieu. This is your overtime balance."
+      }
+    ],
+    "sources": [
+      {
+        "title": "GOV.UK: holiday entitlement",
+        "url": "https://www.gov.uk/holiday-entitlement-rights"
+      }
+    ]
+  },
+  {
+    "country": "US",
+    "name": "United States",
+    "summary": "PTO and sick days as private employers usually give them. Federal law requires neither.",
+    "accounts": [
+      {
+        "type": "vacation",
+        "name": "PTO",
+        "days": 11,
+        "accrual": "yearly",
+        "yearStart": "01-01",
+        "note": "No federal law requires paid vacation. Private employers give 11 days on average after one year, 16 after 5 years and 18 after 10. Your policy decides what carries over."
+      },
+      {
+        "type": "sick",
+        "name": "Sick leave",
+        "days": 7,
+        "accrual": "yearly",
+        "yearStart": "01-01",
+        "note": "7 days is the average in private companies that give sick days. Some states have their own rules."
+      },
+      {
+        "type": "time_off",
+        "name": "Comp time",
+        "note": "This is your overtime balance. State and local government staff can get 1.5 hours off for each hour of overtime. Kairos counts hour for hour."
+      }
+    ],
+    "sources": [
+      {
+        "title": "Department of Labor: personal leave",
+        "url": "https://www.dol.gov/general/topic/benefits-leave/personal_leave"
+      },
+      {
+        "title": "BLS: vacation and sick days",
+        "url": "https://www.bls.gov/charts/employee-benefits/paid-leave-sick-vacation-days-by-service-requirement.htm"
+      },
+      {
+        "title": "Department of Labor: comp time (Fact Sheet 7)",
+        "url": "https://www.dol.gov/agencies/whd/fact-sheets/7-flsa-state-local-government"
+      }
+    ]
+  }
+]

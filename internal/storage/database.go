@@ -5,11 +5,14 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
-	_ "github.com/mattn/go-sqlite3"
 )
+
+// minIDPrefix is the shortest part of an ID that finds a session.
+const minIDPrefix = 8
 
 type WorkSession struct {
 	ID           string     `json:"id"`
@@ -18,6 +21,15 @@ type WorkSession struct {
 	EndTime      *time.Time `json:"end_time,omitempty"`
 	BreakMinutes int        `json:"break_minutes"`
 	Note         string     `json:"note,omitempty"`
+	Project      string     `json:"project,omitempty"` // or client
+}
+
+// Label is the project and the note in one text.
+func (s WorkSession) Label() string {
+	if s.Project == "" || s.Note == "" {
+		return s.Project + s.Note
+	}
+	return s.Project + ": " + s.Note
 }
 
 type DailySummary struct {
@@ -43,6 +55,8 @@ type MonthlySummary struct {
 }
 
 type Database struct {
+	adjustLeave func([]LeaveEntry) ([]LeaveEntry, error)
+
 	db  *sql.DB
 	loc *time.Location
 }
@@ -102,6 +116,14 @@ func (d *Database) createTables() error {
 			days_worked INTEGER,
 			week_count INTEGER
 		)`,
+		createLeaveTable,
+		createChangesTable,
+		createBreaksTable,
+		createPlansTable,
+		createPreferencesTable,
+		createHolidaysTable,
+		createDeletionsTable,
+		`CREATE INDEX IF NOT EXISTS idx_leave_date ON leave_entries(date)`,
 		`CREATE INDEX IF NOT EXISTS idx_sessions_date ON work_sessions(date)`,
 		`CREATE INDEX IF NOT EXISTS idx_sessions_start ON work_sessions(start_time)`,
 	}
@@ -112,6 +134,13 @@ func (d *Database) createTables() error {
 		}
 	}
 
+	for _, added := range [][2]string{
+		{"work_sessions", "project"}, {"leave_entries", "start_time"}, {"leave_entries", "end_time"},
+	} {
+		if err := d.addColumn(added[0], added[1]); err != nil {
+			return fmt.Errorf("failed to add %s to %s: %w", added[1], added[0], err)
+		}
+	}
 	return nil
 }
 
@@ -126,7 +155,16 @@ func (d *Database) Location() *time.Location {
 	return time.Local
 }
 
+// execer is the database or a transaction.
+type execer interface {
+	Exec(query string, args ...interface{}) (sql.Result, error)
+}
+
 func (d *Database) InsertSession(session *WorkSession) error {
+	return insertSession(d.db, session)
+}
+
+func insertSession(db execer, session *WorkSession) error {
 	if session.ID == "" {
 		session.ID = uuid.New().String()
 	}
@@ -140,20 +178,44 @@ func (d *Database) InsertSession(session *WorkSession) error {
 		dateValue = session.StartTime
 	}
 
-	_, err := d.db.Exec(
-		`INSERT INTO work_sessions (id, date, start_time, end_time, break_minutes, note)
-		 VALUES (?, ?, ?, ?, ?, ?)`,
+	_, err := db.Exec(
+		`INSERT INTO work_sessions (id, date, start_time, end_time, break_minutes, note, project)
+		 VALUES (?, ?, ?, ?, ?, ?, ?)`,
 		session.ID,
 		dateValue.UTC().Format("2006-01-02"),
 		session.StartTime.UTC().Format("2006-01-02T15:04:05"),
 		endTimeStr,
 		session.BreakMinutes,
 		session.Note,
+		session.Project,
 	)
 	return err
 }
 
 func (d *Database) UpdateSession(session *WorkSession) error {
+	return updateSession(d.db, session)
+}
+
+// UpdateSessions saves sessions that were changed by hand, or none of them if one
+// fails.
+func (d *Database) UpdateSessions(sessions []WorkSession) error {
+	return d.inTransaction(func(tx *sql.Tx) error {
+		for i := range sessions {
+			if err := updateSession(tx, &sessions[i]); err != nil {
+				return err
+			}
+			if sessions[i].EndTime == nil {
+				continue // still running, so nothing recorded has been changed
+			}
+			if err := markSessionChanged(tx, sessions[i].ID, SessionEdited); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
+func updateSession(db execer, session *WorkSession) error {
 	var endTimeStr interface{}
 	if session.EndTime != nil {
 		endTimeStr = session.EndTime.UTC().Format("2006-01-02T15:04:05")
@@ -163,32 +225,34 @@ func (d *Database) UpdateSession(session *WorkSession) error {
 		dateValue = session.StartTime
 	}
 
-	_, err := d.db.Exec(
-		`UPDATE work_sessions SET date = ?, start_time = ?, end_time = ?, break_minutes = ?, note = ? WHERE id = ?`,
+	_, err := db.Exec(
+		`UPDATE work_sessions SET date = ?, start_time = ?, end_time = ?, break_minutes = ?, note = ?, project = ? WHERE id = ?`,
 		dateValue.UTC().Format("2006-01-02"),
 		session.StartTime.UTC().Format("2006-01-02T15:04:05"),
 		endTimeStr,
 		session.BreakMinutes,
 		session.Note,
+		session.Project,
 		session.ID,
 	)
 	return err
 }
 
+// GetSessionByID finds a session by its full ID or by the start of it, at least
+// 8 characters as "kairos sessions" shows them.
 func (d *Database) GetSessionByID(id string) (*WorkSession, error) {
 	var session WorkSession
 	var dateStr, startTimeStr, endTime sql.NullString
 
 	// Try exact match first
 	err := d.db.QueryRow(
-		`SELECT id, date, start_time, end_time, break_minutes, note
+		`SELECT id, date, start_time, end_time, break_minutes, note, project
 		 FROM work_sessions WHERE id = ?`,
 		id,
-	).Scan(&session.ID, &dateStr, &startTimeStr, &endTime, &session.BreakMinutes, &session.Note)
+	).Scan(&session.ID, &dateStr, &startTimeStr, &endTime, &session.BreakMinutes, &session.Note, &session.Project)
 
-	if err == sql.ErrNoRows && len(id) >= 8 {
-		// Try prefix match
-		return d.GetSessionByPrefix(id[:8])
+	if err == sql.ErrNoRows {
+		return d.getSessionByPrefix(id)
 	}
 
 	if err != nil {
@@ -200,23 +264,33 @@ func (d *Database) GetSessionByID(id string) (*WorkSession, error) {
 	return &session, nil
 }
 
-func (d *Database) GetSessionByPrefix(prefix string) (*WorkSession, error) {
-	var session WorkSession
-	var dateStr, startTimeStr, endTime sql.NullString
-
-	err := d.db.QueryRow(
-		`SELECT id, date, start_time, end_time, break_minutes, note
-		 FROM work_sessions WHERE id LIKE ?`,
-		prefix+"%",
-	).Scan(&session.ID, &dateStr, &startTimeStr, &endTime, &session.BreakMinutes, &session.Note)
-
+func (d *Database) getSessionByPrefix(prefix string) (*WorkSession, error) {
+	if len(prefix) < minIDPrefix {
+		return nil, fmt.Errorf("no session has the ID %q. Use at least the %d characters that \"kairos sessions\" shows", prefix, minIDPrefix)
+	}
+	rows, err := d.db.Query(`SELECT id FROM work_sessions WHERE substr(id, 1, ?) = ? LIMIT 2`, len(prefix), strings.ToLower(prefix))
 	if err != nil {
 		return nil, err
 	}
-
-	d.populateSessionTimes(&session, dateStr, startTimeStr, endTime)
-
-	return &session, nil
+	defer rows.Close()
+	var ids []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		ids = append(ids, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	switch len(ids) {
+	case 0:
+		return nil, fmt.Errorf("no session has the ID %q", prefix)
+	case 1:
+		return d.GetSessionByID(ids[0])
+	}
+	return nil, fmt.Errorf("more than one session has an ID that starts with %q; use the full ID", prefix)
 }
 
 func (d *Database) GetActiveSession() (*WorkSession, error) {
@@ -224,9 +298,9 @@ func (d *Database) GetActiveSession() (*WorkSession, error) {
 	var dateStr, startTimeStr sql.NullString
 
 	err := d.db.QueryRow(
-		`SELECT id, date, start_time, break_minutes, note
+		`SELECT id, date, start_time, break_minutes, note, project
 		 FROM work_sessions WHERE end_time IS NULL ORDER BY start_time DESC LIMIT 1`,
-	).Scan(&session.ID, &dateStr, &startTimeStr, &session.BreakMinutes, &session.Note)
+	).Scan(&session.ID, &dateStr, &startTimeStr, &session.BreakMinutes, &session.Note, &session.Project)
 
 	if err == sql.ErrNoRows {
 		return nil, nil
@@ -243,7 +317,7 @@ func (d *Database) GetActiveSession() (*WorkSession, error) {
 func (d *Database) GetSessionsInRange(start, end time.Time) ([]WorkSession, error) {
 	rangeStart, rangeEnd := d.normalizeRange(start, end)
 	rows, err := d.db.Query(
-		`SELECT id, date, start_time, end_time, break_minutes, note
+		`SELECT id, date, start_time, end_time, break_minutes, note, project
 		 FROM work_sessions WHERE start_time <= ? AND (end_time IS NULL OR end_time >= ?)
 		 ORDER BY start_time ASC`,
 		rangeEnd.Format("2006-01-02T15:04:05"),
@@ -259,7 +333,7 @@ func (d *Database) GetSessionsInRange(start, end time.Time) ([]WorkSession, erro
 		var session WorkSession
 		var dateStr, startTimeStr, endTime sql.NullString
 
-		if err := rows.Scan(&session.ID, &dateStr, &startTimeStr, &endTime, &session.BreakMinutes, &session.Note); err != nil {
+		if err := rows.Scan(&session.ID, &dateStr, &startTimeStr, &endTime, &session.BreakMinutes, &session.Note, &session.Project); err != nil {
 			return nil, err
 		}
 
@@ -277,19 +351,15 @@ func (d *Database) GetTodaySessions() ([]WorkSession, error) {
 }
 
 func (d *Database) DeleteSession(id string) error {
-	_, err := d.db.Exec("DELETE FROM work_sessions WHERE id = ?", id)
-	return err
+	if _, err := d.db.Exec("DELETE FROM work_sessions WHERE id = ?", id); err != nil {
+		return err
+	}
+	return d.deleteOrphanBreaks()
 }
 
-// DeleteSessionsInRange removes all sessions within a date range
-func (d *Database) DeleteSessionsInRange(start, end time.Time) error {
-	rangeStart, rangeEnd := d.normalizeRange(start, end)
-	_, err := d.db.Exec(
-		"DELETE FROM work_sessions WHERE start_time <= ? AND (end_time IS NULL OR end_time >= ?)",
-		rangeEnd.Format("2006-01-02T15:04:05"),
-		rangeStart.Format("2006-01-02T15:04:05"),
-	)
-	return err
+// DeleteSessions removes sessions with their breaks, or none of them if it fails.
+func (d *Database) DeleteSessions(ids []string) error {
+	return d.DeleteImport(ids, nil, nil)
 }
 
 // GetOldestSessionDate returns the date of the oldest session

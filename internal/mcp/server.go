@@ -18,15 +18,17 @@ import (
 type Server struct {
 	*core.Server
 	db        *storage.Database
+	tracker   *tracker.Tracker
 	aiService *ai.AIService
 	port      int
 }
 
 // NewServer creates a new Kairos MCP server
-func NewServer(db *storage.Database, aiSvc *ai.AIService, port int) *Server {
+func NewServer(db *storage.Database, tr *tracker.Tracker, aiSvc *ai.AIService, port int) *Server {
 	server := &Server{
 		Server:    core.NewServer(port),
 		db:        db,
+		tracker:   tr,
 		aiService: aiSvc,
 		port:      port,
 	}
@@ -36,7 +38,7 @@ func NewServer(db *storage.Database, aiSvc *ai.AIService, port int) *Server {
 }
 
 func (s *Server) registerTools() {
-	t := tracker.NewWithDefaults(s.db)
+	t := s.tracker
 
 	// THINK - Reasoning and analysis
 	s.AddHandler(
@@ -63,6 +65,7 @@ func (s *Server) registerTools() {
 			if includeHistory {
 				monthProgress, _ := t.GetMonthlyProgress()
 				result["week_hours"] = weekProgress.TotalHours
+				result["week_leave_hours"] = weekProgress.LeaveHours
 				result["month_hours"] = monthProgress.TotalHours
 				result["days_worked"] = weekProgress.DaysWorkedCount
 			}
@@ -97,7 +100,7 @@ func (s *Server) registerTools() {
 			weeklyGoal := t.WeeklyGoal()
 			progressRatio := 0.0
 			if weeklyGoal > 0 {
-				progressRatio = weekProgress.TotalHours / weeklyGoal
+				progressRatio = (weekProgress.TotalHours + weekProgress.CreditedLeaveHours) / weeklyGoal
 			}
 			consistency := float64(weekProgress.DaysWorkedCount) / 7.0
 
@@ -108,14 +111,15 @@ func (s *Server) registerTools() {
 			}
 
 			return map[string]interface{}{
-				"timeframe":       timeframe,
-				"focus_area":      focusArea,
-				"evolution_score": (progressRatio * 0.7) + (consistency * 0.3),
-				"week_hours":      weekProgress.TotalHours,
-				"month_hours":     monthProgress.TotalHours,
-				"days_worked":     weekProgress.DaysWorkedCount,
-				"remaining_hours": weekProgress.RemainingHours,
-				"daily_target":    dailyTarget,
+				"timeframe":        timeframe,
+				"focus_area":       focusArea,
+				"evolution_score":  (progressRatio * 0.7) + (consistency * 0.3),
+				"week_hours":       weekProgress.TotalHours,
+				"week_leave_hours": weekProgress.LeaveHours,
+				"month_hours":      monthProgress.TotalHours,
+				"days_worked":      weekProgress.DaysWorkedCount,
+				"remaining_hours":  weekProgress.RemainingHours,
+				"daily_target":     dailyTarget,
 				"suggestions": []string{
 					fmt.Sprintf("Aim for %.1f hours over %d remaining days", dailyTarget, remainingDays),
 					"Try time-blocking for focused work sessions",
@@ -157,7 +161,7 @@ func (s *Server) registerTools() {
 
 			progressRatio := 0.0
 			if weeklyGoal > 0 {
-				progressRatio = weekProgress.TotalHours / weeklyGoal
+				progressRatio = (weekProgress.TotalHours + weekProgress.CreditedLeaveHours) / weeklyGoal
 			}
 			consciousness := map[string]interface{}{
 				"timestamp":         now.Format(time.RFC3339),
@@ -165,6 +169,8 @@ func (s *Server) registerTools() {
 				"is_working":        activeSession != nil,
 				"today_hours":       dayProgress.TotalHours,
 				"week_hours":        weekProgress.TotalHours,
+				"today_leave_hours": dayProgress.LeaveHours,
+				"week_leave_hours":  weekProgress.LeaveHours,
 				"weekly_goal":       weeklyGoal,
 				"goal_progress":     progressRatio * 100,
 				"remaining_to_goal": weekProgress.RemainingHours,
@@ -191,12 +197,14 @@ func (s *Server) registerTools() {
 		"persist",
 		"Store and retrieve long-term memories and insights",
 		core.ToolParameters(map[string]map[string]interface{}{
-			"action":   core.StringParam("Action to perform", []string{"store", "retrieve", "search", "list", "delete"}),
+			"action":   core.StringParam("Action to perform", []string{"store", "retrieve", "search", "list", "update", "delete", "cleanup"}),
 			"key":      core.StringParam("Memory key/identifier", nil),
 			"value":    core.StringParam("Value to store", nil),
 			"category": core.StringParam("Category for organization", nil),
 			"tags":     core.ArrayParam("Tags for search", core.StringParam("tag", nil)),
 			"query":    core.StringParam("Search query", nil),
+
+			"older_than": core.StringParam("For cleanup: delete memories from before this day, YYYY-MM-DD", nil),
 		}),
 		func(ctx context.Context, args map[string]interface{}) (interface{}, error) {
 			return handlePersist(s.db, args)
@@ -205,7 +213,7 @@ func (s *Server) registerTools() {
 }
 
 // RunServer starts the MCP server
-func RunServer(db *storage.Database, aiSvc *ai.AIService, port int) error {
+func RunServer(db *storage.Database, tr *tracker.Tracker, aiSvc *ai.AIService, port int) error {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 
@@ -217,6 +225,6 @@ func RunServer(db *storage.Database, aiSvc *ai.AIService, port int) error {
 		cancel()
 	}()
 
-	server := NewServer(db, aiSvc, port)
+	server := NewServer(db, tr, aiSvc, port)
 	return server.Start(ctx)
 }

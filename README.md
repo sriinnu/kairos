@@ -1,731 +1,187 @@
 <div align="center">
-  <img src="logo.svg" alt="Kairos logo" width="200" height="200">
+  <img src="logo.svg" alt="" width="112" height="112">
   <h1>Kairos</h1>
-
+  <p><strong>Know your hours. Know when you can leave.</strong></p>
+  <p>A work-hours tracker that lives in your browser toolbar and keeps your hours on your own computer.<br>
+  Free and open source, for Windows, Mac and Linux.</p>
   <p>
-    <img src="https://img.shields.io/badge/Go-1.21+-00ADD8?style=for-the-badge&logo=go" alt="Go Version">
-    <img src="https://img.shields.io/badge/License-MIT-green?style=for-the-badge" alt="License">
-    <img src="https://img.shields.io/badge/Status-Alpha-yellow?style=for-the-badge" alt="Status">
+    <a href="#install">Install</a> ·
+    <a href="#what-it-does">What it does</a> ·
+    <a href="#privacy">Privacy</a> ·
+    <a href="docs/commands.md">Commands</a> ·
+    <a href="docs/ai.md">AI</a>
   </p>
-
-  > *Where time tracking meets artificial intelligence. A CLI companion that remembers, analyzes, and evolves with your work patterns.*
-
+  <br>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/dashboard-dark.png">
+    <img src="docs/images/dashboard-light.png" alt="The Kairos dashboard: the hours of today, when you can leave, and a chart with the hours of each day in December" width="900">
+  </picture>
 </div>
 
----
+<br>
 
-## Table of Contents
+Click once when you start work. Kairos takes off lunch and breaks, counts the week and your
+overtime, and tells you when your day is done. When you want more, there is a full dashboard,
+and a command for everyone who prefers the terminal.
 
-- [What is Kairos?](#what-is-kairos)
-- [Features](#features)
-- [Quick Start](#quick-start)
-- [Installation](#installation)
-- [Commands](#commands)
-- [AI Integration](#ai-integration)
-- [MCP Server](#mcp-server)
-- [Configuration](#configuration)
-- [Data Storage](#data-storage)
-- [Visualization](#visualization)
-- [Building from Source](#building-from-source)
-- [Performance](#performance)
-- [Tech Stack](#tech-stack)
-- [Contributing](#contributing)
-- [License](#license)
-- [Name Origin](#name-origin)
+<div align="center">
+  <br>
+  <img src="docs/images/popup.png" alt="The Kairos popup in three color palettes: today with the End work button, a week with vacation and a holiday, and the totals by project" width="760">
+  <br>
+  <sub>Today, your days and your totals, in three of the six color palettes. All hours in these pictures are made up.</sub>
+</div>
 
----
+## What it does
 
-## What is Kairos?
+**Every day**
 
-Kairos is a sophisticated command-line tool for tracking work hours, designed with a unique blend of simplicity and intelligence. Named after the Greek concept of the "right moment" or "opportune time," Kairos goes far beyond basic time tracking.
+- **Start, lunch, break, end**, each with one click. The terminal uses the same hours.
+- **When you can leave**, with lunch and breaks already counted.
+- **Reminders** when you can leave, or forgot to start or end work.
+- **Time away.** When your computer was locked or not used, Kairos asks if that was a break.
+- **Forgot something?** Correct any day later. Changed entries are marked as edited.
 
-At its core, Kairos understands that **time is not just a metric—it's a narrative**. Every clock-in, every break, every session tells a story about how you work. Kairos listens to these stories, learns from them, and provides insights that help you work smarter, not just harder.
+**Your time off**
 
-### The Philosophy
+- **Vacation, sick leave and time off**, as full days, hours, or from one time to another.
+- **Leave accounts** that show what is left, planned and taken.
+- **Work on a day off** counts as work, and only the rest is taken as leave.
 
-Unlike traditional time trackers that merely record numbers, Kairos embraces four core principles:
+**The bigger picture**
 
-1. **Think** - Analyze patterns, reason about decisions, and understand the "why" behind your work habits
-2. **Evolve** - Continuously improve based on data-driven insights and self-reflection
-3. **Consciousness** - Maintain self-awareness about your current state, goals, and progress
-4. **Persist** - Remember important insights, deadlines, and context across sessions and time
+- **Overtime balance**, carried from week to week.
+- **Projects and clients**, with the hours and share of each.
+- **Work time limits** of your country, with a hint before a day gets too long or a break is due.
+- **Dashboard** with charts, a calendar, all entries and your usual patterns.
+- **Timesheet to hand in**, to print, save as PDF or open in Excel.
+- **Export** to Markdown, CSV, JSON or HTML, and **import** from a PDF timesheet.
 
----
+<div align="center">
+  <br>
+  <img src="docs/images/calendar.png" alt="The calendar of a month, with a check mark on every day whose hours are done, a vacation day and Christmas Day" width="760">
+</div>
 
-## Features
+## Made for any country
 
-### Core Time Tracking
+The first start asks where you work and fills in what is common there. You can change all of it.
 
-- **Clock In/Out** - Seamless start and end of work sessions with optional notes
-- **Break Management** - Automatic break deduction from work hours
-- **Session Notes** - Attach context to your work sessions
-- **Session Editing** - Modify past entries when needed
+| | |
+|---|---|
+| **Holidays** | Public holidays of 247 countries and territories, Indian festivals, and your own days |
+| **Working hours** | The same every day, a short Friday, part-time or weekends, with or without lunch |
+| **Leave** | Starting points for 14 countries, or your own kinds of leave |
+| **Dates and times** | 17:30 or 5:30 PM, and the day your week starts on |
 
-### Progress Tracking
+Holidays that follow the moon, such as Eid, are estimates. The values for a country are starting
+points, not legal advice: your contract decides.
 
-- **Daily View** - See today's work at a glance
-- **Weekly Summary** - Automatic consolidation of weekly hours with goal tracking
-- **Monthly Statistics** - Long-term trends and averages
-- **Goal Progress** - Track progress toward configurable weekly goals (default: 38.5 hours)
+## Install
 
-### AI-Powered Insights
+You need [Go](https://go.dev/dl/) 1.26 or later, [Git](https://git-scm.com/downloads), and Chrome or
+Edge 123 or later.
 
-- **Natural Language Questions** - Ask questions like "Can I leave now?" or "How many hours do I need today?"
-- **Predictive Analysis** - AI forecasts when you'll reach your weekly goal
-- **Pattern Recognition** - Identifies trends in your work habits
-- **Smart Recommendations** - Personalized suggestions based on your history
+**1. Get Kairos and connect it to your browser**
 
-### Visualization
+Windows, in PowerShell:
 
-- **SVG Charts** - Beautiful vector graphics for weekly and monthly overviews
-- **HTML Reports** - Shareable, interactive reports
-- **Progress Bars** - Visual goal tracking
-- **Daily Breakdowns** - Detailed session analysis
-
-### MCP Server
-
-A powerful Model Context Protocol server that enables AI assistants to interact with your work data:
-
-| Tool | Description |
-|------|-------------|
-| `think` | Deep reasoning about work patterns and scheduling |
-| `evolve` | Self-improvement suggestions based on your data |
-| `consciousness` | Self-awareness about your current work state |
-| `persist` | Long-term memory storage and retrieval |
-
-### Privacy First
-
-- **100% Local** - All data stored locally, no cloud sync
-- **SQLite Database** - Efficient, reliable, and portable
-- **Your Data, Your Control** - Export, backup, and restore anytime
-
----
-
-## Quick Start
-
-```bash
-# Clone and build
+```powershell
 git clone https://github.com/sriinnu/kairos.git
 cd kairos
-CGO_ENABLED=1 go build -o kairos ./cmd/kairos
-
-# Start your first session
-./kairos clockin "Working on feature X"
-
-# Clock in with a specific time (forgot to clock in earlier)
-./kairos clockin -t "08:45" "Morning work"
-
-# Check your progress
-./kairos status
-
-# End your session (with 30 min break)
-./kairos clockout 30
-
-# List all sessions with UUIDs
-./kairos sessions
-
-# Edit the current session's note
-./kairos edit -n "Updated note"
-
-# Edit a specific session (use partial UUID from sessions list)
-./kairos edit a052c6e0 -t "09:00" -n "Corrected start time"
-
-# See weekly summary
-./kairos week
-
-# Ask AI a question
-./kairos ask "Can I leave early today?"
-
-# Start MCP server for AI assistants
-./kairos mcp start
+go build -o kairos.exe ./cmd/kairos
+.\kairos.exe browser install
 ```
 
-### Session Identification
-
-Sessions use UUIDs for identification. The `sessions` command shows the first 8 characters:
-
-```
-a052c6e0: Jan 15 09:00 (active) - Working on project [ACTIVE]
-```
-
-Use partial or full UUID with `edit` and `delete`:
-
-```bash
-./kairos edit a052c6e0 -t "08:30"          # Edit by partial UUID
-./kairos edit a052c6e0-1984-47b1-...       # Edit by full UUID
-./kairos delete a052c6e0                   # Delete session
-```
-
----
-
-## Installation
-
-### Prerequisites
-
-- **Go 1.21+** - [Install Go](https://go.dev/dl/)
-- **SQLite3** - Usually comes with Go's mattn driver
-- **Ollama** (optional) - For AI features [Install Ollama](https://ollama.com)
-
-### From Source
+Mac or Linux, in a terminal:
 
 ```bash
 git clone https://github.com/sriinnu/kairos.git
 cd kairos
-
-# Build with SQLite support (requires gcc)
-CGO_ENABLED=1 go build -o kairos ./cmd/kairos
-
-# Optional: Install to PATH
-# Linux/macOS:
-sudo cp kairos /usr/local/bin/
-
-# Windows:
-copy kairos.exe C:\Windows\System32\
-```
-
-### Verify Installation
-
-```bash
-kairos --help
-kairos version
-```
-
----
-
-## Commands
-
-### Time Tracking
-
-| Command | Aliases | Flags | Description |
-|---------|---------|-------|-------------|
-| `clockin [note]` | `in`, `ci` | `-t HH:MM` | Start a work session |
-| `clockout [minutes]` | `out`, `co` | `-t HH:MM, -b minutes` | End current session |
-| `status` | `st`, `today` | | Show today's progress |
-| `week [date]` | `w` | | Weekly summary |
-| `month` | `m` | | Monthly statistics |
-
-### Session Management
-
-| Command | Aliases | Flags | Description |
-|---------|---------|-------|-------------|
-| `sessions` | `ls`, `list` | | List recent sessions with UUIDs |
-| `edit [uuid]` | `e`, `update` | `-t HH:MM, -n note, -b minutes` | Edit session |
-| `delete <uuid>` | `del`, `rm`, `remove` | `-f` | Delete a session |
-| `batch <cmd>` | `bulk` | `--ids, --date, --dry-run` | Batch operations |
-
-### AI & Analysis
-
-| Command | Aliases | Description |
-|---------|---------|-------------|
-| `ask "question"` | `a`, `ai` | Ask AI about your hours |
-| `predict` | | AI goal completion prediction |
-| `analyze` | | AI work pattern analysis |
-
-### Configuration & Utilities
-
-| Command | Description |
-|---------|-------------|
-| `config` | Show current configuration |
-| `completion [shell]` | Generate shell completion (bash/zsh/fish/powershell) |
-| `archive` | Archive old months to markdown |
-| `history` | Show historical summary |
-
-### Visualization
-
-| Command | Description |
-|---------|-------------|
-| `visualize week` | Generate weekly SVG |
-| `visualize month` | Generate monthly SVG |
-| `visualize html` | Generate HTML report |
-
-### MCP Server
-
-| Command | Description |
-|---------|-------------|
-| `mcp start` | Start MCP server |
-| `mcp tools` | List MCP tools |
-| `mcp query <tool>` | Query tool directly |
-| `mcp register` | Print client config |
-
-### Configuration
-
-| Command | Description |
-|---------|-------------|
-| `config` | Show current settings |
-
-### Shell Completion
-
-Enable tab completion for your shell:
-
-```bash
-# Bash (Linux)
-kairos completion bash > /etc/bash_completion.d/kairos
-
-# Zsh
-kairos completion zsh > "${fpath[1]}/_kairos"
-
-# Fish
-kairos completion fish > ~/.config/fish/completions/kairos.fish
-
-# PowerShell
-kairos completion powershell > kairos.ps1
-. kairos.ps1
-```
-
----
-
-## AI Integration
-
-Kairos supports multiple AI providers for intelligent, context-aware responses.
-
-### Supported Providers
-
-| Provider | Type | Setup |
-|----------|------|-------|
-| **Ollama** | Local | Install [Ollama](https://ollama.com), run `ollama serve` |
-| **OpenAI** | Cloud | Set `OPENAI_API_KEY` environment variable |
-| **Claude** | Cloud | Set `ANTHROPIC_API_KEY` environment variable |
-| **Gemini** | Cloud | Set `GEMINI_API_KEY` environment variable |
-
-### Setup Ollama (Recommended for Privacy)
-
-```bash
-# Install Ollama
-curl -fsSL https://ollama.ai/install.sh | sh
-
-# Start Ollama server
-ollama serve
-
-# Pull a model (recommended: llama3.2)
-ollama pull llama3.2
-```
-
-### Configure AI Provider
-
-```bash
-# Set provider in config (edit ./.kairos/config.yaml)
-ai_provider: ollama  # or openai, claude, gemini
-
-# For cloud providers, set environment variables
-export OPENAI_API_KEY="your-key-here"
-export ANTHROPIC_API_KEY="your-key-here"
-export GEMINI_API_KEY="your-key-here"
-```
-
-### AI Commands
-
-```bash
-# Ask contextual questions
-kairos ask "Can I leave now?"
-kairos ask "How many hours should I work tomorrow?"
-kairos ask "Am I on track for my weekly goal?"
-
-# Get predictions
-kairos predict
-
-# Analyze work patterns
-kairos analyze
-```
-
-### AI-Powered MCP Tools
-
-When connected to AI assistants via MCP:
-
-```json
-{
-  "tool": "think",
-  "arguments": {
-    "question": "Should I take a break?",
-    "analysis_type": "productivity"
-  }
-}
-```
-
-```json
-{
-  "tool": "evolve",
-  "arguments": {
-    "timeframe": "week",
-    "focus_area": "consistency"
-  }
-}
-```
-
-```json
-{
-  "tool": "consciousness",
-  "arguments": {
-    "aspect": "all"
-  }
-}
-```
-
----
-
-## MCP Server
-
-Kairos includes a powerful **Model Context Protocol (MCP)** server that enables AI assistants like Claude, Cursor, and others to interact with your work data.
-
-### Starting the Server
-
-```bash
-# Start on default port (8765)
-kairos mcp start
-
-# Start on custom port
-kairos mcp start -p 9000
-```
-
-### Connecting AI Assistants
-
-```bash
-# Get connection configuration
-kairos mcp register
-
-# Output:
-# {
-#   "mcpServers": {
-#     "kairos": {
-#       "url": "http://localhost:8765/mcp",
-#       "transport": "http"
-#     }
-#   }
-# }
-```
-
-### Available MCP Tools
-
-#### Think
-Deep reasoning and analysis about work patterns.
-
-```json
-{
-  "tool": "think",
-  "arguments": {
-    "question": "Should I take a break?",
-    "analysis_type": "productivity",
-    "include_history": true
-  }
-}
-```
-
-#### Evolve
-Self-improvement suggestions based on your data.
-
-```json
-{
-  "tool": "evolve",
-  "arguments": {
-    "timeframe": "week",
-    "focus_area": "productivity"
-  }
-}
-```
-
-Returns: evolution score, suggestions, daily targets.
-
-#### Consciousness
-Self-awareness about your current work state.
-
-```json
-{
-  "tool": "consciousness",
-  "arguments": {
-    "aspect": "all"
-  }
-}
-```
-
-Returns: is_working, hours_today, hours_week, goal_progress, recommendations.
-
-#### Persist
-Long-term memory storage and retrieval.
-
-```json
-{
-  "tool": "persist",
-  "arguments": {
-    "action": "store",
-    "key": "project-alpha",
-    "value": "Client deadline: March 15",
-    "category": "projects",
-    "tags": ["client", "deadline"]
-  }
-}
-```
-
-**Persist Actions:**
-- `store` - Store a new memory
-- `retrieve` - Get a memory by key
-- `search` - Search memories
-- `list` - List all memories
-- `update` - Update existing memory
-- `delete` - Delete a memory
-- `cleanup` - Remove old memories
-
-### Direct CLI Queries
-
-```bash
-# Query tools directly from CLI
-kairos mcp query consciousness aspect=current
-kairos mcp query think question="Should I take a break?" analysis_type=productivity
-kairos mcp query persist action=list
-kairos mcp query persist action=store key="reminder" value="Team meeting at 3pm" category="meetings"
-```
-
----
-
-## Configuration
-
-Kairos uses `./.kairos/config.yaml` for configuration (created automatically on first run).
-
-### Default Configuration
-
-```yaml
-# Database location
-database_path: ./.kairos/data.db
-
-# Weekly goal in hours (38.5 is standard in Austria)
-weekly_goal: 38.5
-
-# Timezone (IANA name or UTC offset)
-timezone: Europe/Vienna
-# timezone: UTC+01:00
-
-# Ollama settings
-ollama_url: http://localhost:11434
-ollama_model: llama3.2
-
-# MCP server port
-mcp_port: 8765
-```
-
-### Configuration Commands
-
-```bash
-# View current configuration
-kairos config
-
-# Update a setting (if implemented)
-kairos config set weekly_goal 40.0
-kairos config set ollama_model llama3.3
-```
-
----
-
-## Data Storage
-
-All data is stored locally in SQLite. Your privacy is protected—no cloud sync, no external servers.
-
-### Database Location
-
-- **All platforms:** `./.kairos/data.db` (relative to the repo root)
-
-### Database Schema
-
-```
-work_sessions    - Individual work sessions
-daily_summary    - Daily aggregations
-weekly_summary   - Weekly aggregations
-monthly_summary  - Monthly aggregations
-memories         - Long-term memories (MCP persist)
-```
-
-### Backup and Export
-
-```bash
-# Copy the database file
-cp ./.kairos/data.db backup.db
-
-# Export to CSV (future feature)
-kairos export csv -o work-hours.csv
-```
-
----
-
-## Visualization
-
-Generate visual reports of your work patterns.
-
-### SVG Output
-
-```bash
-# Weekly overview chart
-kairos visualize week
-
-# Monthly overview chart
-kairos visualize month
-```
-
-Outputs scalable vector graphics suitable for embedding or viewing in browsers.
-
-### HTML Reports
-
-```bash
-# Generate interactive HTML report
-kairos visualize html -o report.html
-
-# Open in browser (macOS)
-open report.html
-
-# Linux
-xdg-open report.html
-
-# Windows
-start report.html
-```
-
-HTML reports include:
-- Progress bars
-- Daily breakdowns
-- Statistics
-- Responsive design
-
----
-
-## Building from Source
-
-### Prerequisites
-
-- Go 1.21 or higher
-- Git
-
-### Build Steps
-
-```bash
-# Clone the repository
-git clone https://github.com/sriinnu/kairos.git
-cd kairos
-
-# Download dependencies
-go mod download
-
-# Build
 go build -o kairos ./cmd/kairos
-
-# Run tests
-go test ./...
-
-# Build with race detection
-go build -race -o kairos-race ./cmd/kairos
+./kairos browser install
 ```
 
-### Building for Different Platforms
+**2. Add the extension**
+
+Open `chrome://extensions` or `edge://extensions`, turn on **Developer mode**, choose
+**Load unpacked**, and pick the `extension` folder inside `kairos`.
+
+**3. Pin Kairos to the toolbar and click it**
+
+Choose your country and hours, then **Start work**. That's it.
+
+Keep the `kairos` folder where it is, because your hours are saved in it. If you move it, run
+`browser install` again. More about the extension, and how exactly hours are counted, is in the
+[extension guide](extension/README.md).
+
+## Privacy
+
+- **Your hours stay on your computer**, in one database file in the folder `.kairos`.
+- **No account, no cloud, no tracking.** The extension talks only to the Kairos program on your computer.
+- **A copy every day.** Kairos keeps the last 14 days and one copy for each of the last 12 months, and can
+  save a second copy in a folder you choose.
+- **AI is optional.** Nothing is sent to an AI until you ask it something, and with
+  [Ollama](docs/ai.md) on your own computer it stays there too.
+
+## Move to another computer
+
+Open **Move data** on the dashboard and save everything in one file: hours, leave, holidays,
+projects, settings and colors. Open the same page on the other computer and choose the file. It
+works between Windows, Mac and Linux, shows you first what will change, and can be undone.
+
+The file isn't encrypted, so keep it to yourself. API keys are never in it.
+
+## In the terminal
+
+Everything you record in the browser is there too:
 
 ```bash
-# Linux
-GOOS=linux GOARCH=amd64 go build -o kairos-linux-amd64 ./cmd/kairos
+kairos clockin "New landing page" -p "Website redesign"
+kairos status
+kairos clockout
 
-# macOS
-GOOS=darwin GOARCH=amd64 go build -o kairos-darwin-amd64 ./cmd/kairos
-
-# Windows
-GOOS=windows GOARCH=amd64 go build -o kairos-windows-amd64.exe ./cmd/kairos
+kairos week
+kairos vacation 2027-02-01 --to 2027-02-05
+kairos export md -s 2026-12-01 -e 2026-12-31 -o december.md
 ```
 
----
+On Windows, write `.\kairos.exe` in the Kairos folder, and `./kairos` on Mac and Linux. All commands
+and settings are in the [command reference](docs/commands.md).
 
-## Performance
+## Ask about your hours
 
-Kairos is engineered for performance and reliability.
-
-### Design Principles
-
-- **Zero Memory Leaks** - Rigorous context handling and resource cleanup
-- **Efficient Queries** - Indexed SQLite tables for fast lookups
-- **Concurrent Safety** - Mutex-protected database access
-- **Minimal Footprint** - Lightweight dependencies, fast startup
-- **Resource Conscious** - Background operations don't block CLI
-
-### Benchmarks
-
-Typical operations complete in milliseconds:
-
-| Operation | Expected Time |
-|-----------|---------------|
-| Clock In/Out | < 10ms |
-| Status Query | < 20ms |
-| Weekly Summary | < 50ms |
-| Month Statistics | < 100ms |
-
-### Memory Usage
-
-- Idle: ~5-10 MB
-- During operations: ~10-20 MB
-- MCP server: ~15-25 MB
-
----
-
-## Tech Stack
-
-| Component | Technology |
-|-----------|------------|
-| Language | Go 1.21+ |
-| CLI Framework | Cobra |
-| Database | SQLite3 |
-| AI Integration | Ollama (HTTP) |
-| Protocol | MCP (Model Context Protocol) |
-| Configuration | YAML |
-| Visualization | SVG, HTML |
-
----
+`kairos ask "Can I leave now?"` answers with a language model, on your computer with Ollama or
+from OpenAI or Gemini. Assistants such as Claude Code can also read your hours through the built-in
+MCP server. This part is young: [what works today, and how to set it up](docs/ai.md).
 
 ## Contributing
 
-Contributions are welcome! Please feel free to submit a Pull Request.
+Bug reports and ideas are welcome as [issues](https://github.com/sriinnu/kairos/issues), and so are pull
+requests. Before you send one, run the tests:
 
-### Ways to Contribute
+```bash
+go test ./...
+node --test extension/*.test.js
+```
 
-- Report bugs
-- Suggest features
-- Improve documentation
-- Add tests (see `internal/*/*_test.go`)
-- Submit pull requests
+| Folder | What is in it |
+|---|---|
+| `cmd/kairos` | The commands |
+| `internal` | Hours, leave, holidays, storage, backup, and the connection to the browser |
+| `extension` | The popup and the dashboard, in plain HTML, CSS and JavaScript |
+| `mac` | Setup and package for Mac |
 
-### Development Setup
+Never test with the Kairos you track your real hours with. Use a copy of the program in an empty
+folder that has an empty folder `.kairos` in it.
 
-1. Fork the repository
-2. Create a feature branch: `git checkout -b feature/amazing-feature`
-3. Make your changes
-4. Run tests: `go test ./...`
-5. Verify build: `go build -o kairos ./cmd/kairos`
-6. Submit a Pull Request
+## The name
 
----
+The ancient Greeks had two words for time. *Chronos* is the time that clocks count. *Kairos*
+(καιρός) is the right moment, the one to start, to rest, or to go home.
 
 ## License
 
-This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
+[MIT](LICENSE). Made by [Sriinnu](https://github.com/sriinnu).
 
-## Author
-
-Sriinnu - [@sriinnu](https://github.com/sriinnu)
-
-## Name Origin
-
-**Kairos** (καιρός) is an ancient Greek word with a rich history.
-
-While **Chronos** refers to chronological, sequential time (the kind we measure with clocks), **Kairos** represents the "right moment," the "opportune time," or a "season." It speaks to the qualitative, meaningful moments rather than mere quantities.
-
-In Greek mythology, Kairos was depicted as a winged youth with a razor or scales—representing the fleeting, critical nature of the "right moment" that must be seized when it appears.
-
-A fitting name for a tool that helps you make the most of your working hours, recognizing that time is not just about counting hours, but about finding the right moments to work, rest, and evolve.
-
----
-
-## Acknowledgments
-
-- [Ollama](https://ollama.com) - For local AI inference
-- [Cobra](https://github.com/spf13/cobra) - For the excellent CLI framework
-- [mattn/go-sqlite3](https://github.com/mattn/go-sqlite3) - SQLite driver
-- The open source community
-
----
-
-<div align="center">
-
-**Built with intention by Sriinnu**
-
-*May you find your Kairos.*
-
-</div>
+Holiday dates come from [vacanza/holidays](https://github.com/vacanza/holidays)
+([license](internal/holidays/LICENSE-data)), and PDF files are read with
+[PDF.js](https://mozilla.github.io/pdf.js/) ([license](extension/vendor/LICENSE-pdfjs)).

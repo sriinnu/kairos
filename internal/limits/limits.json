@@ -1,0 +1,449 @@
+[
+  {
+    "country": "AU",
+    "name": "Australia",
+    "limits": {},
+    "note": "The law sets 38 hours a week plus reasonable extra hours, and no fixed maximum. Breaks and rest between shifts are in your award or agreement, so nothing is filled in.",
+    "sources": [
+      {
+        "title": "Fair Work Ombudsman: hours of work",
+        "url": "https://www.fairwork.gov.au/employment-conditions/hours-of-work-breaks-and-rosters/hours-of-work"
+      }
+    ]
+  },
+  {
+    "country": "AT",
+    "name": "Austria",
+    "limits": {
+      "day": 720,
+      "week": 3600,
+      "averages": [
+        {
+          "minutes": 2880,
+          "weeks": 17
+        }
+      ],
+      "rest": 660,
+      "breaks": [
+        {
+          "after": 360,
+          "minutes": 30,
+          "part": 10
+        }
+      ]
+    },
+    "note": "A collective agreement can change the average, the rest and the breaks. You may refuse overtime beyond 10 hours a day or 50 a week without giving a reason.",
+    "sources": [
+      {
+        "title": "USP: overtime and maximum hours",
+        "url": "https://www.usp.gv.at/themen/mitarbeiter-und-gesundheit/urlaub-und-arbeitszeit/ueberstunden-und-hoechstarbeitszeit.html"
+      },
+      {
+        "title": "USP: breaks",
+        "url": "https://www.usp.gv.at/mitarbeiter/arbeitszeit/ruhepausen.html"
+      },
+      {
+        "title": "USP: daily rest",
+        "url": "https://www.usp.gv.at/mitarbeiter/arbeitszeit/taegliche-ruhezeit.html"
+      }
+    ]
+  },
+  {
+    "country": "CA",
+    "name": "Canada",
+    "optional": true,
+    "limits": {
+      "week": 2880,
+      "rest": 480,
+      "breaks": [
+        {
+          "after": 300,
+          "minutes": 30,
+          "part": 30
+        }
+      ]
+    },
+    "note": "These are the rules for federally regulated work, such as banks and airlines. Most jobs follow the rules of their province, so Kairos uses these only if you choose Canada here.",
+    "sources": [
+      {
+        "title": "Government of Canada: hours of work",
+        "url": "https://www.canada.ca/en/services/jobs/workplace/federal-labour-standards/work-hours.html"
+      },
+      {
+        "title": "Government of Canada: breaks and rest",
+        "url": "https://www.canada.ca/en/services/jobs/workplace/federal-labour-standards/work-hours/breaks-rest-period.html"
+      }
+    ]
+  },
+  {
+    "country": "FR",
+    "name": "France",
+    "limits": {
+      "day": 600,
+      "week": 2880,
+      "averages": [
+        {
+          "minutes": 2640,
+          "weeks": 12
+        }
+      ],
+      "rest": 660,
+      "breaks": [
+        {
+          "after": 360,
+          "minutes": 20,
+          "part": 20
+        }
+      ]
+    },
+    "note": "An agreement can allow up to 12 hours a day or 46 on average. Contracts counted in days (forfait jours) follow other rules.",
+    "sources": [
+      {
+        "title": "Service-Public: working hours",
+        "url": "https://www.service-public.gouv.fr/particuliers/vosdroits/F1911?lang=fr"
+      },
+      {
+        "title": "Code du travail numérique: daily rest",
+        "url": "https://code.travail.gouv.fr/fiche-service-public/repos-quotidien-du-salarie"
+      }
+    ]
+  },
+  {
+    "country": "DE",
+    "name": "Germany",
+    "limits": {
+      "day": 600,
+      "averages": [
+        {
+          "minutes": 2880,
+          "weeks": 24
+        }
+      ],
+      "rest": 660,
+      "breaks": [
+        {
+          "after": 360,
+          "minutes": 30,
+          "part": 15
+        },
+        {
+          "after": 540,
+          "minutes": 45,
+          "part": 15
+        }
+      ]
+    },
+    "note": "The law allows 8 hours a day, and 10 if the average over 24 weeks stays at 8 for each of six working days, which is 48 a week. Night workers have a shorter period of 4 weeks.",
+    "sources": [
+      {
+        "title": "Arbeitszeitgesetz",
+        "url": "https://www.gesetze-im-internet.de/arbzg/BJNR117100994.html"
+      }
+    ]
+  },
+  {
+    "country": "IN",
+    "name": "India",
+    "limits": {
+      "day": 480,
+      "week": 2880,
+      "breaks": [
+        {
+          "after": 300,
+          "minutes": 30,
+          "part": 30
+        }
+      ],
+      "overtime": true
+    },
+    "note": "Longer hours are overtime, which needs your consent and is paid double. A week of 4 or 5 longer days is possible. States add their own rules, and some managers aren't covered.",
+    "sources": [
+      {
+        "title": "Government of India: labour codes",
+        "url": "https://static.pib.gov.in/WriteReadData/specificdocs/documents/2025/nov/doc20251122702801.pdf"
+      },
+      {
+        "title": "SCC Online, a legal publisher: rest after 5 hours",
+        "url": "https://www.scconline.com/blog/post/2026/05/22/india-labour-law-2026-5-hour-work-limit-rest-break-rule/"
+      }
+    ]
+  },
+  {
+    "country": "IE",
+    "name": "Ireland",
+    "limits": {
+      "averages": [
+        {
+          "minutes": 2880,
+          "weeks": 17
+        }
+      ],
+      "rest": 660,
+      "breaks": [
+        {
+          "after": 270,
+          "minutes": 15,
+          "part": 15
+        },
+        {
+          "after": 360,
+          "minutes": 30,
+          "part": 15
+        }
+      ]
+    },
+    "note": "The average is counted over 4 months, and longer in seasonal work. There is no limit for a single day or week.",
+    "sources": [
+      {
+        "title": "Workplace Relations Commission: hours",
+        "url": "https://workplacerelations.ie/en/what_you_should_know/hours-and-wages/"
+      }
+    ]
+  },
+  {
+    "country": "IT",
+    "name": "Italy",
+    "limits": {
+      "averages": [
+        {
+          "minutes": 2880,
+          "weeks": 17
+        }
+      ],
+      "rest": 660,
+      "breaks": [
+        {
+          "after": 360,
+          "minutes": 10,
+          "part": 10
+        }
+      ]
+    },
+    "note": "The average is counted over 4 months, and an agreement can make that 6 or 12. Agreements often set a lower weekly limit.",
+    "sources": [
+      {
+        "title": "Ministero del Lavoro: working hours",
+        "url": "https://www.lavoro.gov.it/sportello-unico-digitale/termini-e-condizioni-di-impiego/orario-di-lavoro"
+      }
+    ]
+  },
+  {
+    "country": "JP",
+    "name": "Japan",
+    "limits": {
+      "day": 480,
+      "week": 2400,
+      "breaks": [
+        {
+          "after": 360,
+          "minutes": 45,
+          "part": 1
+        },
+        {
+          "after": 480,
+          "minutes": 60,
+          "part": 1
+        }
+      ],
+      "overtime": true
+    },
+    "note": "Longer hours are overtime and need an agreement, in general at most 45 hours a month and 360 a year. Rest between two days is something employers should aim for, without a fixed length.",
+    "sources": [
+      {
+        "title": "JETRO: working hours, breaks and days off",
+        "url": "https://www.jetro.go.jp/en/invest/setting_up/section4/page5"
+      }
+    ]
+  },
+  {
+    "country": "NL",
+    "name": "Netherlands",
+    "limits": {
+      "day": 720,
+      "week": 3600,
+      "averages": [
+        {
+          "minutes": 3300,
+          "weeks": 4
+        },
+        {
+          "minutes": 2880,
+          "weeks": 16
+        }
+      ],
+      "rest": 660,
+      "breaks": [
+        {
+          "after": 330,
+          "minutes": 30,
+          "part": 15
+        },
+        {
+          "after": 600,
+          "minutes": 45,
+          "part": 15
+        }
+      ]
+    },
+    "note": "A night shift may last at most 10 hours. An agreement can change the breaks and the 4-week average.",
+    "sources": [
+      {
+        "title": "Rijksoverheid: working hours and rest",
+        "url": "https://www.rijksoverheid.nl/onderwerpen/werktijden/vraag-en-antwoord/wettelijke-regels-werktijden-en-rusttijden"
+      },
+      {
+        "title": "Ondernemersplein: working hours and breaks",
+        "url": "https://ondernemersplein.overheid.nl/personeel/arbeidsvoorwaarden/werktijden/"
+      }
+    ]
+  },
+  {
+    "country": "ES",
+    "name": "Spain",
+    "limits": {
+      "day": 540,
+      "rest": 720,
+      "breaks": [
+        {
+          "after": 360,
+          "minutes": 15,
+          "part": 15
+        }
+      ],
+      "overtime": true
+    },
+    "note": "9 hours are the normal day unless an agreement sets something else. The normal week is 40 hours on average over a year, which Kairos doesn't check, because overtime isn't part of it.",
+    "sources": [
+      {
+        "title": "Estatuto de los Trabajadores (BOE)",
+        "url": "https://www.boe.es/eli/es/rdlg/2015/10/23/2"
+      },
+      {
+        "title": "Article 34, easier to read",
+        "url": "https://www.conceptosjuridicos.com/articulos/estatuto-de-los-trabajadores-articulo-34/"
+      }
+    ]
+  },
+  {
+    "country": "CH",
+    "name": "Switzerland",
+    "limits": {
+      "week": 2700,
+      "rest": 660,
+      "breaks": [
+        {
+          "after": 330,
+          "minutes": 15,
+          "part": 1
+        },
+        {
+          "after": 420,
+          "minutes": 30,
+          "part": 1
+        },
+        {
+          "after": 540,
+          "minutes": 60,
+          "part": 1
+        }
+      ],
+      "overtime": true
+    },
+    "note": "45 hours apply to offices, industry and large shops, and 50 to most other work, so change it if that is you. A day with all breaks must fit into 14 hours.",
+    "sources": [
+      {
+        "title": "SECO: working and rest times",
+        "url": "https://www.seco.admin.ch/de/arbeits-und-ruhezeiten"
+      },
+      {
+        "title": "ch.ch: breaks",
+        "url": "https://ch.ch/de/wie-lang-darf-ich-bei-der-arbeit-pause-machen"
+      }
+    ]
+  },
+  {
+    "country": "GB",
+    "name": "United Kingdom",
+    "limits": {
+      "averages": [
+        {
+          "minutes": 2880,
+          "weeks": 17
+        }
+      ],
+      "rest": 660,
+      "breaks": [
+        {
+          "after": 360,
+          "minutes": 20,
+          "part": 20
+        }
+      ]
+    },
+    "note": "If you signed an opt-out from the 48-hour week, switch the average off.",
+    "sources": [
+      {
+        "title": "GOV.UK: maximum weekly hours",
+        "url": "https://www.gov.uk/maximum-weekly-working-hours"
+      },
+      {
+        "title": "GOV.UK: rest breaks",
+        "url": "https://www.gov.uk/rest-breaks-work"
+      }
+    ]
+  },
+  {
+    "country": "US",
+    "name": "United States",
+    "limits": {},
+    "note": "Federal law has no limit on hours for adults and no required breaks, so nothing is filled in. It asks for overtime pay after 40 hours a week in most jobs. Many states have rules for breaks, which you can enter yourself.",
+    "sources": [
+      {
+        "title": "U.S. Department of Labor: FLSA questions",
+        "url": "https://www.dol.gov/agencies/whd/flsa/faq"
+      }
+    ]
+  },
+  {
+    "country": "EU",
+    "name": "Other EU countries",
+    "also": [
+      "BE",
+      "BG",
+      "HR",
+      "CY",
+      "CZ",
+      "DK",
+      "EE",
+      "FI",
+      "GR",
+      "HU",
+      "LV",
+      "LT",
+      "LU",
+      "MT",
+      "PL",
+      "PT",
+      "RO",
+      "SK",
+      "SI",
+      "SE"
+    ],
+    "limits": {
+      "averages": [
+        {
+          "minutes": 2880,
+          "weeks": 17
+        }
+      ],
+      "rest": 660
+    },
+    "note": "This is the EU minimum: 48 hours on average over at most 4 months, and 11 hours of rest. Your country may be stricter. It also has a break after 6 hours, whose length you can enter.",
+    "sources": [
+      {
+        "title": "EUR-Lex: working time in the EU",
+        "url": "https://eur-lex.europa.eu/EN/legal-content/summary/organisation-of-working-time.html"
+      }
+    ]
+  }
+]

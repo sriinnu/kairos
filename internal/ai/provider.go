@@ -142,7 +142,7 @@ func (s *AIService) offlineAsk(question string, ctx *WorkContext) string {
 
 // offlinePredict provides rule-based predictions
 func (s *AIService) offlinePredict(weekProgress *tracker.WeekProgress) string {
-	remainingDays := work.RemainingWorkDaysInWeek(s.now())
+	remainingDays := weekProgress.RemainingWorkDays(s.now())
 	goal := weeklyGoalFromProgress(weekProgress)
 
 	if weekProgress.RemainingHours <= 0 {
@@ -161,15 +161,19 @@ func (s *AIService) offlinePredict(weekProgress *tracker.WeekProgress) string {
 // offlineAnalyze provides basic analysis without AI
 func (s *AIService) offlineAnalyze(dq *DataQuerier) string {
 	// Get basic stats
-	week, _ := dq.GetWeekHours()
+	progress, err := dq.tracker.GetWeeklyProgress()
+	if err != nil {
+		return "Your work hours could not be read: " + err.Error()
+	}
+	week := progress.TotalHours
 	goal := dq.weeklyGoal()
 
-	if week >= goal {
+	if progress.RemainingHours <= 0 {
 		return "You've already hit your weekly goal! Great consistency this week."
 	}
 
-	remaining := goal - week
-	daysLeft := work.RemainingWorkDaysInWeek(s.now())
+	remaining := progress.RemainingHours
+	daysLeft := progress.RemainingWorkDays(s.now())
 
 	if daysLeft > 0 {
 		daily := remaining / float64(daysLeft)
@@ -189,9 +193,11 @@ type WorkContext struct {
 	DaysWorked          int
 	RemainingDays       int
 	DailyTarget         float64
+	Schedule            work.Schedule
 	IsWorking           bool
 	CurrentSessionStart string
 	DailyBreakdown      map[string]float64
+	LeaveNote           string // extra prompt line, empty without leave
 }
 
 // BuildWorkContext creates a comprehensive context from tracker data
@@ -218,11 +224,13 @@ func BuildWorkContext(t *tracker.Tracker) (*WorkContext, error) {
 		WeekHours:      weekProgress.TotalHours,
 		MonthHours:     monthProgress.TotalHours,
 		WeeklyGoal:     t.WeeklyGoal(),
+		Schedule:       t.PlanOn(t.Now()),
 		RemainingHours: weekProgress.RemainingHours,
 		DaysWorked:     weekProgress.DaysWorkedCount,
-		RemainingDays:  work.RemainingWorkDaysInWeek(t.Now()),
+		RemainingDays:  weekProgress.RemainingWorkDays(t.Now()),
 		DailyBreakdown: weekProgress.DaysWorked,
 		IsWorking:      activeSession != nil,
+		LeaveNote:      leaveNote(weekProgress),
 	}
 
 	if ctx.RemainingDays > 0 && ctx.RemainingHours > 0 {
@@ -287,11 +295,11 @@ func (o *OllamaProvider) IsAvailable() bool {
 
 func (o *OllamaProvider) Ask(question string, ctx *WorkContext) (string, error) {
 	prompt := o.buildPrompt(question, ctx)
-	return o.query(prompt)
+	return o.query(prompt + ctx.LeaveNote)
 }
 
 func (o *OllamaProvider) Predict(weekProgress *tracker.WeekProgress) (string, error) {
-	remainingDays := work.RemainingWorkDaysInWeek(o.now())
+	remainingDays := weekProgress.RemainingWorkDays(o.now())
 	dailyTarget := 0.0
 	if remainingDays > 0 && weekProgress.RemainingHours > 0 {
 		dailyTarget = weekProgress.RemainingHours / float64(remainingDays)
@@ -319,7 +327,7 @@ Respond in a friendly, concise manner.`,
 		remainingDays,
 		dailyTarget)
 
-	return o.query(prompt)
+	return o.query(prompt + leaveNote(weekProgress))
 }
 
 func (o *OllamaProvider) Analyze(dq *DataQuerier) (string, error) {
@@ -402,7 +410,7 @@ Current Status:
 - Remaining to weekly goal: %.2f hours
 - Remaining work days: %d
 - Required daily average: %.2f hours
-- Standard break: %d minutes (no break on Fridays)
+- Work plan: %s
 
 User question: "%s"
 
@@ -416,7 +424,7 @@ Answer based on the data above. Be concise and helpful.`,
 		ctx.RemainingHours,
 		ctx.RemainingDays,
 		ctx.DailyTarget,
-		work.DefaultBreakMinutes,
+		ctx.Schedule,
 		question)
 }
 
@@ -483,7 +491,7 @@ func (o *OpenAIProvider) Ask(question string, ctx *WorkContext) (string, error) 
 }
 
 func (o *OpenAIProvider) Predict(weekProgress *tracker.WeekProgress) (string, error) {
-	remainingDays := work.RemainingWorkDaysInWeek(o.now())
+	remainingDays := weekProgress.RemainingWorkDays(o.now())
 	dailyTarget := 0.0
 	if remainingDays > 0 && weekProgress.RemainingHours > 0 {
 		dailyTarget = weekProgress.RemainingHours / float64(remainingDays)
@@ -505,7 +513,7 @@ Predict when I'll reach my goal and if I'm on track.`,
 
 	return o.chatCompletion([]OpenAIMessage{
 		{Role: "system", Content: systemMsg},
-		{Role: "user", Content: userMsg},
+		{Role: "user", Content: userMsg + leaveNote(weekProgress)},
 	})
 }
 
@@ -541,14 +549,14 @@ func (o *OpenAIProvider) buildMessages(question string, ctx *WorkContext) []Open
 		ctx.MonthHours, status, ctx.DaysWorked, ctx.RemainingHours, ctx.RemainingDays, ctx.DailyTarget)
 
 	return []OpenAIMessage{
-		{Role: "system", Content: systemMsg},
+		{Role: "system", Content: systemMsg + ctx.LeaveNote},
 		{Role: "user", Content: question},
 	}
 }
 
 func (o *OpenAIProvider) chatCompletion(messages []OpenAIMessage) (string, error) {
 	if o.apiKey == "" {
-		return "", fmt.Errorf("OpenAI API key not set. Use: kairos config --openai-key YOUR_KEY")
+		return "", fmt.Errorf("OpenAI API key not set. Add it as OpenAIAPIKey to .kairos/config.yaml")
 	}
 
 	reqBody := OpenAIRequest{
@@ -669,11 +677,11 @@ func (c *ClaudeProvider) IsAvailable() bool {
 }
 
 func (c *ClaudeProvider) Ask(question string, ctx *WorkContext) (string, error) {
-	return c.claudeMessage(c.buildPrompt(question, ctx))
+	return c.claudeMessage(c.buildPrompt(question, ctx) + ctx.LeaveNote)
 }
 
 func (c *ClaudeProvider) Predict(weekProgress *tracker.WeekProgress) (string, error) {
-	remainingDays := work.RemainingWorkDaysInWeek(c.now())
+	remainingDays := weekProgress.RemainingWorkDays(c.now())
 	dailyTarget := 0.0
 	if remainingDays > 0 && weekProgress.RemainingHours > 0 {
 		dailyTarget = weekProgress.RemainingHours / float64(remainingDays)
@@ -689,7 +697,7 @@ Predict when I'll reach my goal and if I'm on track. Keep response concise.`,
 		weekProgress.TotalHours, weeklyGoal, weekProgress.DaysWorkedCount,
 		weekProgress.RemainingHours, remainingDays, dailyTarget)
 
-	return c.claudeMessage(prompt)
+	return c.claudeMessage(prompt + leaveNote(weekProgress))
 }
 
 func (c *ClaudeProvider) Analyze(dq *DataQuerier) (string, error) {
@@ -720,7 +728,7 @@ Question: %s`,
 
 func (c *ClaudeProvider) claudeMessage(prompt string) (string, error) {
 	if c.apiKey == "" {
-		return "", fmt.Errorf("Claude API key not set. Use: kairos config --claude-key YOUR_KEY")
+		return "", fmt.Errorf("Claude API key not set. Add it as ClaudeAPIKey to .kairos/config.yaml")
 	}
 
 	reqBody := ClaudeRequest{
@@ -841,11 +849,11 @@ func (g *GeminiProvider) IsAvailable() bool {
 }
 
 func (g *GeminiProvider) Ask(question string, ctx *WorkContext) (string, error) {
-	return g.geminiGenerate(g.buildPrompt(question, ctx))
+	return g.geminiGenerate(g.buildPrompt(question, ctx) + ctx.LeaveNote)
 }
 
 func (g *GeminiProvider) Predict(weekProgress *tracker.WeekProgress) (string, error) {
-	remainingDays := work.RemainingWorkDaysInWeek(g.now())
+	remainingDays := weekProgress.RemainingWorkDays(g.now())
 	weeklyGoal := weeklyGoalFromProgress(weekProgress)
 
 	prompt := fmt.Sprintf(`Work hours prediction: %.2f/%.2f hours, %d days worked, %.2f remaining over %d days.
@@ -853,7 +861,7 @@ Predict when I'll reach my goal. Be concise.`,
 		weekProgress.TotalHours, weeklyGoal, weekProgress.DaysWorkedCount,
 		weekProgress.RemainingHours, remainingDays)
 
-	return g.geminiGenerate(prompt)
+	return g.geminiGenerate(prompt + leaveNote(weekProgress))
 }
 
 func (g *GeminiProvider) Analyze(dq *DataQuerier) (string, error) {
@@ -880,7 +888,7 @@ func (g *GeminiProvider) buildPrompt(question string, ctx *WorkContext) string {
 
 func (g *GeminiProvider) geminiGenerate(prompt string) (string, error) {
 	if g.apiKey == "" {
-		return "", fmt.Errorf("Gemini API key not set. Use: kairos config --gemini-key YOUR_KEY")
+		return "", fmt.Errorf("Gemini API key not set. Add it as GeminiAPIKey to .kairos/config.yaml")
 	}
 
 	url := fmt.Sprintf("https://generativelanguage.googleapis.com/v1beta/models/%s:generateContent?key=%s", g.model, g.apiKey)
@@ -958,9 +966,18 @@ func weeklyGoalFromProgress(weekProgress *tracker.WeekProgress) float64 {
 	if weekProgress == nil {
 		return work.WeeklyGoalHours
 	}
-	goal := weekProgress.TotalHours + weekProgress.RemainingHours
+	goal := weekProgress.TotalHours + weekProgress.CreditedLeaveHours + weekProgress.RemainingHours
 	if goal <= 0 {
 		return work.WeeklyGoalHours
 	}
 	return goal
+}
+
+// leaveNote is added to prompts in weeks with leave. It names neither the kind
+// of leave nor its notes, so a cloud provider never learns about sick days.
+func leaveNote(p *tracker.WeekProgress) string {
+	if p == nil || p.LeaveHours == 0 {
+		return ""
+	}
+	return fmt.Sprintf("\n\nThis week also includes %.2f hours of leave. %.2f of them count toward the weekly goal and are already taken off the remaining hours.", p.LeaveHours, p.CreditedLeaveHours)
 }

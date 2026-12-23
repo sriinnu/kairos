@@ -1,26 +1,69 @@
+// Package core is a small MCP server: JSON-RPC over the Streamable HTTP
+// transport, for programs on this computer only.
+//
+// It speaks revision 2026-07-28 of the protocol, in which every request stands
+// on its own, and the earlier ones that begin with an "initialize" request.
+// See https://modelcontextprotocol.io/specification
 package core
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"net"
 	"net/http"
-	"os"
-	"os/signal"
+	"net/url"
+	"slices"
+	"strconv"
+	"strings"
 	"sync"
-	"syscall"
 	"time"
 )
 
+const (
+	modernVersion  = "2026-07-28"
+	newestLegacy   = "2025-11-25"
+	serverName     = "kairos-mcp"
+	serverVersion  = "1.1.0"
+	maxRequestSize = 1 << 20
+
+	// toolsTTL is how long a client may keep the list of tools, which never
+	// changes while the server runs.
+	toolsTTL = time.Hour
+
+	metaVersion      = "io.modelcontextprotocol/protocolVersion"
+	metaCapabilities = "io.modelcontextprotocol/clientCapabilities"
+	metaServerInfo   = "io.modelcontextprotocol/serverInfo"
+)
+
+// supportedVersions has the newest first.
+var supportedVersions = []string{modernVersion, newestLegacy, "2025-06-18"}
+
+// Error codes from JSON-RPC and MCP.
+const (
+	codeParse              = -32700
+	codeInvalidRequest     = -32600
+	codeMethodNotFound     = -32601
+	codeInvalidParams      = -32602
+	codeInternal           = -32603
+	codeHeaderMismatch     = -32020
+	codeUnsupportedVersion = -32022
+)
+
+// Handler runs a tool. An error is reported to the assistant as the tool's result.
+type Handler func(ctx context.Context, args map[string]interface{}) (interface{}, error)
+
 // Server represents a reusable MCP server
 type Server struct {
-	Port       int
-	httpServer *http.Server
+	Port         int
 	ToolRegistry *ToolRegistry
+	Hooks        map[string][]Handler
+
+	httpServer *http.Server
 	running    bool
 	mu         sync.Mutex
-	onShutdown []func() // Callbacks on shutdown
-	Hooks      map[string][]func(ctx context.Context, args map[string]interface{}) (interface{}, error)
 }
 
 // ToolRegistry holds all available MCP tools
@@ -32,18 +75,15 @@ type ToolRegistry struct {
 type Tool struct {
 	Name        string                 `json:"name"`
 	Description string                 `json:"description"`
-	Parameters  map[string]interface{} `json:"parameters"`
+	Parameters  map[string]interface{} `json:"inputSchema"`
 }
-
-// Handler is the function type for tool handlers
-type Handler func(ctx context.Context, args map[string]interface{}) (interface{}, error)
 
 // NewServer creates a new reusable MCP server
 func NewServer(port int) *Server {
 	return &Server{
 		Port:         port,
 		ToolRegistry: NewToolRegistry(),
-		Hooks:        make(map[string][]func(ctx context.Context, args map[string]interface{}) (interface{}, error)),
+		Hooks:        make(map[string][]Handler),
 	}
 }
 
@@ -68,55 +108,69 @@ func (r *ToolRegistry) Get(name string) (Tool, bool) {
 	return t, ok
 }
 
-// List returns all registered tools
+// List returns all registered tools, by name
 func (r *ToolRegistry) List() []Tool {
 	list := make([]Tool, 0, len(r.tools))
 	for _, t := range r.tools {
 		list = append(list, t)
 	}
+	slices.SortFunc(list, func(a, b Tool) int { return strings.Compare(a.Name, b.Name) })
 	return list
 }
 
 // AddHandler adds a handler for a tool
-func (s *Server) AddHandler(name, description string, parameters map[string]interface{}, handler func(ctx context.Context, args map[string]interface{}) (interface{}, error)) {
+func (s *Server) AddHandler(name, description string, parameters map[string]interface{}, handler Handler) {
 	s.ToolRegistry.Register(name, description, parameters)
 	s.Hooks[name] = append(s.Hooks[name], handler)
 }
 
-// OnShutdown adds a callback to run on shutdown
-func (s *Server) OnShutdown(callback func()) {
-	s.onShutdown = append(s.onShutdown, callback)
-}
-
-// Start begins the MCP server
+// Start runs the server until ctx is done. It can only be reached from this
+// computer, because it has no login.
 func (s *Server) Start(ctx context.Context) error {
 	s.mu.Lock()
 	if s.running {
 		s.mu.Unlock()
 		return fmt.Errorf("server already running")
 	}
+	listeners, err := listenLocal(s.Port)
+	if err != nil {
+		s.mu.Unlock()
+		return fmt.Errorf("can't start the MCP server: %w", err)
+	}
 	s.running = true
+	s.httpServer = &http.Server{Handler: s.handler(), ReadHeaderTimeout: 10 * time.Second}
 	s.mu.Unlock()
 
-	mux := http.NewServeMux()
-	mux.HandleFunc("/mcp", s.handleMCP)
-	mux.HandleFunc("/health", s.healthHandler)
-
-	s.httpServer = &http.Server{
-		Addr:    fmt.Sprintf(":%d", s.Port),
-		Handler: mux,
+	failed := make(chan error, len(listeners))
+	for _, l := range listeners {
+		go func(l net.Listener) {
+			if err := s.httpServer.Serve(l); !errors.Is(err, http.ErrServerClosed) {
+				failed <- err
+			}
+		}(l)
 	}
 
-	go func() {
-		fmt.Printf("MCP Server running on http://localhost:%d/mcp\n", s.Port)
-		if err := s.httpServer.ListenAndServe(); err != nil && err != http.ErrServerClosed {
-			fmt.Printf("MCP server error: %v\n", err)
-		}
-	}()
+	select {
+	case err := <-failed:
+		return errors.Join(err, s.Stop())
+	case <-ctx.Done():
+		return s.Stop()
+	}
+}
 
-	// Wait for shutdown
-	<-ctx.Done()
-	return s.Stop()
+// listenLocal listens on this computer's own addresses. "localhost" can mean
+// either of them, and some computers have no IPv6.
+func listenLocal(port int) ([]net.Listener, error) {
+	first, err := net.Listen("tcp", net.JoinHostPort("127.0.0.1", strconv.Itoa(port)))
+	if err != nil {
+		return nil, err
+	}
+	listeners := []net.Listener{first}
+	port = first.Addr().(*net.TCPAddr).Port
+	if second, err := net.Listen("tcp", net.JoinHostPort("::1", strconv.Itoa(port))); err == nil {
+		listeners = append(listeners, second)
+	}
+	return listeners, nil
 }
 
 // Stop gracefully shuts down the server
@@ -133,144 +187,318 @@ func (s *Server) Stop() error {
 
 	s.running = false
 
-	// Run shutdown callbacks
-	for _, cb := range s.onShutdown {
-		cb()
-	}
-
 	return s.httpServer.Shutdown(ctx)
+}
+
+func (s *Server) handler() http.Handler {
+	mux := http.NewServeMux()
+	mux.HandleFunc("/mcp", s.handleMCP)
+	mux.HandleFunc("/health", s.healthHandler)
+	return localOnly(mux)
+}
+
+// localOnly refuses requests that a website sends through the person's browser.
+// Such a page has its own address as the origin, or as the host if it makes its
+// name point to this computer.
+func localOnly(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !isLocal("http://" + r.Host) {
+			http.Error(w, "only for programs on this computer", http.StatusForbidden)
+			return
+		}
+		for _, origin := range r.Header.Values("Origin") {
+			if !isLocal(origin) {
+				http.Error(w, "not for websites", http.StatusForbidden)
+				return
+			}
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+func isLocal(address string) bool {
+	u, err := url.Parse(address)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") {
+		return false
+	}
+	switch strings.ToLower(u.Hostname()) {
+	case "localhost", "127.0.0.1", "::1":
+		return true
+	}
+	return false
+}
+
+// MCPRequest is a JSON-RPC request, or a notification if it has no ID.
+type MCPRequest struct {
+	JSONRPC string                 `json:"jsonrpc"`
+	ID      json.RawMessage        `json:"id"`
+	Method  string                 `json:"method"`
+	Params  map[string]interface{} `json:"params"`
+}
+
+// MCPResponse is a JSON-RPC response with either a result or an error.
+type MCPResponse struct {
+	JSONRPC string                 `json:"jsonrpc"`
+	ID      json.RawMessage        `json:"id,omitempty"`
+	Result  map[string]interface{} `json:"result,omitempty"`
+	Error   *MCPError              `json:"error,omitempty"`
+
+	status int
+}
+
+// MCPError is a JSON-RPC error.
+type MCPError struct {
+	Code    int         `json:"code"`
+	Message string      `json:"message"`
+	Data    interface{} `json:"data,omitempty"`
+}
+
+func success(result map[string]interface{}) MCPResponse {
+	return MCPResponse{Result: result, status: http.StatusOK}
+}
+
+func failure(status, code int, format string, args ...interface{}) MCPResponse {
+	return MCPResponse{Error: &MCPError{Code: code, Message: fmt.Sprintf(format, args...)}, status: status}
 }
 
 func (s *Server) handleMCP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
+		w.Header().Set("Allow", http.MethodPost)
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
 
-	var req MCPRequest
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		http.Error(w, "invalid request", http.StatusBadRequest)
+	var body json.RawMessage
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxRequestSize)).Decode(&body); err != nil {
+		send(w, nil, failure(http.StatusBadRequest, codeParse, "the request is not valid JSON"))
 		return
 	}
-
-	response := s.handleRequest(r.Context(), req)
-	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(response)
+	var req MCPRequest
+	if err := json.Unmarshal(body, &req); err != nil || req.JSONRPC != "2.0" || req.Method == "" {
+		send(w, nil, failure(http.StatusBadRequest, codeInvalidRequest, "expected one JSON-RPC 2.0 request"))
+		return
+	}
+	if req.ID == nil {
+		w.WriteHeader(http.StatusAccepted) // no notification needs anything done
+		return
+	}
+	if !validID(req.ID) {
+		send(w, nil, failure(http.StatusBadRequest, codeInvalidRequest, "the id must be a string or a number"))
+		return
+	}
+	send(w, req.ID, s.handleRequest(r.Context(), req, r.Header))
 }
 
-func (s *Server) handleRequest(ctx context.Context, req MCPRequest) MCPResponse {
-	switch req.Method {
-	case "initialize":
-		return MCPResponse{
-			Result: map[string]interface{}{
-				"protocolVersion": "2024-11-05",
-				"capabilities": map[string]interface{}{
-					"tools": s.ToolRegistry.List(),
-				},
-				"serverInfo": map[string]string{
-					"name":    "kairos-mcp",
-					"version": "1.0.0",
-				},
-			},
-		}
-
-	case "tools/list":
-		return MCPResponse{
-			Result: map[string]interface{}{
-				"tools": s.ToolRegistry.List(),
-			},
-		}
-
-	case "tools/call":
-		toolName, ok := req.Params["name"].(string)
-		if !ok {
-			return MCPResponse{Error: "missing tool name"}
-		}
-
-		toolArgs, _ := req.Params["arguments"].(map[string]interface{})
-		if toolArgs == nil {
-			toolArgs = make(map[string]interface{})
-		}
-
-		_, exists := s.ToolRegistry.Get(toolName)
-		if !exists {
-			return MCPResponse{Error: fmt.Sprintf("unknown tool: %s", toolName)}
-		}
-
-		// Execute all handlers for this tool
-		handlers := s.Hooks[toolName]
-		if len(handlers) == 0 {
-			return MCPResponse{Error: fmt.Sprintf("no handler for tool: %s", toolName)}
-		}
-
-		var finalResult interface{}
-		for _, handler := range handlers {
-			result, err := handler(ctx, toolArgs)
-			if err != nil {
-				return MCPResponse{Error: err.Error()}
-			}
-			finalResult = result
-		}
-
-		return MCPResponse{
-			Result: map[string]interface{}{
-				"content": []map[string]interface{}{
-					{
-						"type":  "text",
-						"text": finalResult,
-					},
-				},
-			},
-		}
-
-	default:
-		return MCPResponse{Error: fmt.Sprintf("unknown method: %s", req.Method)}
+func validID(id json.RawMessage) bool {
+	var value interface{}
+	if json.Unmarshal(id, &value) != nil {
+		return false
 	}
+	switch value.(type) {
+	case string, float64:
+		return true
+	}
+	return false
+}
+
+func send(w http.ResponseWriter, id json.RawMessage, response MCPResponse) {
+	response.JSONRPC, response.ID = "2.0", id
+	data, err := json.Marshal(response)
+	if err != nil {
+		http.Error(w, "internal error", http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.status)
+	w.Write(data)
+}
+
+func (s *Server) handleRequest(ctx context.Context, req MCPRequest, header http.Header) MCPResponse {
+	meta, _ := req.Params["_meta"].(map[string]interface{})
+	version, declared := meta[metaVersion].(string)
+	inHeader := header.Get("MCP-Protocol-Version")
+
+	if req.Method == "initialize" {
+		return s.initialize(req)
+	}
+	if !declared && inHeader != modernVersion && req.Method != "server/discover" {
+		if inHeader != "" && !slices.Contains(supportedVersions, inHeader) {
+			return unsupported(inHeader)
+		}
+		return s.handleLegacy(ctx, req)
+	}
+	if problem := checkModern(req, meta, version, header); problem != nil {
+		return *problem
+	}
+
+	var response MCPResponse
+	switch req.Method {
+	case "server/discover":
+		response = success(map[string]interface{}{
+			"supportedVersions": supportedVersions,
+			"capabilities":      capabilities(),
+		})
+	case "tools/list":
+		response = s.listTools()
+	case "tools/call":
+		response = s.callTool(ctx, req.Params)
+	default:
+		return failure(http.StatusNotFound, codeMethodNotFound, "unknown method: %s", req.Method)
+	}
+	if response.Result != nil {
+		response.Result["resultType"] = "complete"
+		response.Result["_meta"] = map[string]interface{}{metaServerInfo: serverInfo()}
+		if req.Method != "tools/call" {
+			response.Result["ttlMs"] = toolsTTL.Milliseconds()
+			response.Result["cacheScope"] = "public"
+		}
+	}
+	return response
+}
+
+// checkModern makes sure that a request says which protocol it speaks and that
+// its headers repeat what is in it.
+func checkModern(req MCPRequest, meta map[string]interface{}, version string, header http.Header) *MCPResponse {
+	mismatch := func(name, got, want string) *MCPResponse {
+		r := failure(http.StatusBadRequest, codeHeaderMismatch, "header mismatch: %s is %q, but the body has %q", name, got, want)
+		return &r
+	}
+	if version == "" {
+		r := failure(http.StatusBadRequest, codeInvalidParams, "_meta needs %s", metaVersion)
+		return &r
+	}
+	if got := header.Get("MCP-Protocol-Version"); got != version {
+		return mismatch("MCP-Protocol-Version", got, version)
+	}
+	if version != modernVersion {
+		r := unsupported(version)
+		return &r
+	}
+	if _, ok := meta[metaCapabilities].(map[string]interface{}); !ok {
+		r := failure(http.StatusBadRequest, codeInvalidParams, "_meta needs %s", metaCapabilities)
+		return &r
+	}
+	if got := header.Get("Mcp-Method"); got != req.Method {
+		return mismatch("Mcp-Method", got, req.Method)
+	}
+	if req.Method == "tools/call" {
+		name, _ := req.Params["name"].(string)
+		if got := decodeHeader(header.Get("Mcp-Name")); got != name {
+			return mismatch("Mcp-Name", got, name)
+		}
+	}
+	return nil
+}
+
+// decodeHeader reads a value that may be written as =?base64?...?=
+func decodeHeader(value string) string {
+	encoded, ok := strings.CutPrefix(value, "=?base64?")
+	if !ok {
+		return value
+	}
+	if encoded, ok = strings.CutSuffix(encoded, "?="); !ok {
+		return value
+	}
+	text, err := base64.StdEncoding.DecodeString(encoded)
+	if err != nil {
+		return value
+	}
+	return string(text)
+}
+
+func unsupported(version string) MCPResponse {
+	r := failure(http.StatusBadRequest, codeUnsupportedVersion, "Unsupported protocol version")
+	r.Error.Data = map[string]interface{}{"supported": supportedVersions, "requested": version}
+	return r
+}
+
+// initialize begins the protocol for clients from before 2026-07-28.
+func (s *Server) initialize(req MCPRequest) MCPResponse {
+	version, _ := req.Params["protocolVersion"].(string)
+	if version == modernVersion || !slices.Contains(supportedVersions, version) {
+		version = newestLegacy
+	}
+	return success(map[string]interface{}{
+		"protocolVersion": version,
+		"capabilities":    capabilities(),
+		"serverInfo":      serverInfo(),
+	})
+}
+
+func (s *Server) handleLegacy(ctx context.Context, req MCPRequest) MCPResponse {
+	switch req.Method {
+	case "ping":
+		// An empty result must still be there.
+		return success(map[string]interface{}{"_meta": map[string]interface{}{}})
+	case "tools/list":
+		return s.listTools()
+	case "tools/call":
+		return s.callTool(ctx, req.Params)
+	}
+	return failure(http.StatusOK, codeMethodNotFound, "unknown method: %s", req.Method)
+}
+
+func capabilities() map[string]interface{} {
+	return map[string]interface{}{"tools": map[string]interface{}{}}
+}
+
+func serverInfo() map[string]string {
+	return map[string]string{"name": serverName, "version": serverVersion}
+}
+
+func (s *Server) listTools() MCPResponse {
+	return success(map[string]interface{}{"tools": s.ToolRegistry.List()})
+}
+
+func (s *Server) callTool(ctx context.Context, params map[string]interface{}) MCPResponse {
+	name, _ := params["name"].(string)
+	handlers := s.Hooks[name]
+	if len(handlers) == 0 {
+		return failure(http.StatusOK, codeInvalidParams, "unknown tool: %s", name)
+	}
+	args := map[string]interface{}{}
+	if given := params["arguments"]; given != nil {
+		var ok bool
+		if args, ok = given.(map[string]interface{}); !ok {
+			return failure(http.StatusOK, codeInvalidParams, "the arguments must be an object")
+		}
+	}
+
+	var result interface{}
+	for _, handler := range handlers {
+		var err error
+		if result, err = handler(ctx, args); err != nil {
+			return success(map[string]interface{}{"content": text(err.Error()), "isError": true})
+		}
+	}
+	data, err := json.Marshal(result)
+	if err != nil {
+		return failure(http.StatusOK, codeInternal, "the result can't be sent: %v", err)
+	}
+	return success(map[string]interface{}{"content": text(string(data)), "structuredContent": result, "isError": false})
+}
+
+func text(s string) []map[string]string {
+	return []map[string]string{{"type": "text", "text": s}}
 }
 
 func (s *Server) healthHandler(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(map[string]string{
 		"status": "ok",
-		"server": "kairos-mcp",
+		"server": serverName,
 	})
-}
-
-// MCPRequest represents an MCP request
-type MCPRequest struct {
-	Method string                 `json:"method"`
-	Params map[string]interface{} `json:"params"`
-}
-
-// MCPResponse represents an MCP response
-type MCPResponse struct {
-	Result interface{} `json:"result,omitempty"`
-	Error  string      `json:"error,omitempty"`
-}
-
-// RunServer is a convenience function to run the server
-func RunServer(port int) error {
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-
-	// Handle shutdown signals
-	sigChan := make(chan os.Signal, 1)
-	signal.Notify(sigChan, syscall.SIGINT, syscall.SIGTERM)
-
-	go func() {
-		<-sigChan
-		cancel()
-	}()
-
-	server := NewServer(port)
-	return server.Start(ctx)
 }
 
 // ToolParameters returns standard parameters for a tool
 func ToolParameters(fields map[string]map[string]interface{}) map[string]interface{} {
+	properties := make(map[string]interface{}, len(fields))
+	for name, field := range fields {
+		properties[name] = field
+	}
 	return map[string]interface{}{
-		"type": "object",
-		"properties": fields,
+		"type":       "object",
+		"properties": properties,
 	}
 }
 
@@ -284,14 +512,6 @@ func StringParam(description string, enum []string) map[string]interface{} {
 		p["enum"] = enum
 	}
 	return p
-}
-
-// IntParam creates an integer parameter
-func IntParam(description string) map[string]interface{} {
-	return map[string]interface{}{
-		"type":        "integer",
-		"description": description,
-	}
 }
 
 // BoolParam creates a boolean parameter

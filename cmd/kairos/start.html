@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Add Kairos to your browser</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --page: light-dark(#ffffff, #0f1530);
+    --soft: light-dark(#f1f2f7, #1a2246);
+    --line: light-dark(#d9dce8, #323b66);
+    --text: light-dark(#1a2a6c, #f2f3f8);
+    --muted: light-dark(#59638c, #b3b9d4);
+    --action: light-dark(#1a2a6c, #fdbb2d);
+    --on-action: light-dark(#ffffff, #1a2a6c);
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--page); color: var(--text); font: 17px/1.55 system-ui, sans-serif; }
+  header { padding: 56px 24px 48px; background: #1a2a6c; color: #fff; }
+  header > * { max-width: 632px; margin-inline: auto; }
+  main { max-width: 680px; margin-inline: auto; }
+  h1 { margin-block: 0; font-size: clamp(30px, 5vw, 44px); line-height: 1.15; letter-spacing: -.02em; text-wrap: balance; }
+  h1 + p { margin-block: 12px 0; color: #ccd2ee; }
+  main { padding: 40px 24px 64px; }
+  ol { margin: 0; padding: 0; list-style: none; counter-reset: step; }
+  li { position: relative; padding: 0 0 28px 56px; counter-increment: step; }
+  li::before { content: counter(step); position: absolute; left: 0; top: -4px; width: 36px; height: 36px; border-radius: 50%; background: #fdbb2d; color: #1a2a6c; font-weight: 700; line-height: 36px; text-align: center; }
+  .copy { display: flex; gap: 8px; margin-top: 10px; }
+  code { flex: 1; min-width: 0; padding: 10px 14px; border-radius: 8px; background: var(--soft); font-size: 15px; overflow-wrap: anywhere; user-select: all; }
+  button, .store { padding: 10px 18px; border: 0; border-radius: 8px; background: var(--action); color: var(--on-action); font: inherit; font-weight: 600; text-decoration: none; cursor: pointer; }
+  button { align-self: start; min-width: 92px; }
+  .stores { display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 32px; }
+  :focus-visible { outline: 3px solid #fdbb2d; outline-offset: 2px; }
+  footer { padding-top: 24px; border-top: 1px solid var(--line); color: var(--muted); font-size: 15px; }
+  footer p { margin: 0 0 8px; overflow-wrap: anywhere; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Kairos is installed</h1>
+  <p>One thing is left: add it to your browser. It takes a minute, and only once.</p>
+</header>
+<main>
+{{- if or .ChromeStore .EdgeStore}}
+  <p class="stores">
+    {{if .ChromeStore}}<a class="store" href="{{.ChromeStore}}">Add to Chrome</a>{{end}}
+    {{if .EdgeStore}}<a class="store" href="{{.EdgeStore}}">Add to Edge</a>{{end}}
+  </p>
+{{- else}}
+  <ol>
+    <li>Copy this address, paste it into the address bar and press Enter.
+      <div class="copy"><code id="address">chrome://extensions</code><button type="button">Copy</button></div></li>
+    <li>Turn on <strong>Developer mode</strong>. <span id="where">It is at the top right.</span> Leave it on, or the browser switches Kairos off.</li>
+    <li>If a Kairos card is there already, choose <strong>Remove</strong> on it. Your hours stay.</li>
+    <li>Choose <strong>Load unpacked</strong>.
+      {{if .Mac}}Press Cmd+Shift+G, paste this folder, press Enter and choose <strong>Select</strong>.{{else}}Paste this folder into the box at the bottom and choose <strong>Select Folder</strong>.{{end}}
+      <div class="copy"><code>{{.Folder}}</code><button type="button">Copy</button></div></li>
+    <li>Click the puzzle piece next to the address bar, and the pin next to Kairos. Then click the Kairos icon to start.</li>
+  </ol>
+{{- end}}
+  <footer>
+    <p>Your hours are on this computer only, in {{.Hours}}</p>
+    <p>Keep the Kairos folder where it is. For another browser, Chrome or Edge, open this page there.</p>
+  </footer>
+</main>
+<script>
+  if (navigator.userAgent.includes('Edg/')) {
+    const address = document.getElementById('address');
+    if (address) {
+      address.textContent = 'edge://extensions';
+      document.getElementById('where').textContent = 'It is on the left.';
+    }
+  }
+  for (const button of document.querySelectorAll('button')) {
+    button.addEventListener('click', async () => {
+      const code = button.previousElementSibling;
+      try {
+        await navigator.clipboard.writeText(code.textContent);
+      } catch {
+        getSelection().selectAllChildren(code);
+        document.execCommand('copy');
+      }
+      button.textContent = 'Copied';
+      setTimeout(() => { button.textContent = 'Copy'; }, 2000);
+    });
+  }
+</script>
+</body>
+</html>

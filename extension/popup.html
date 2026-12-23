@@ -6,6 +6,7 @@
   <title>Kairos</title>
   <link rel="stylesheet" href="themes.css">
   <link rel="stylesheet" href="popup.css">
+  <link rel="stylesheet" href="setup.css">
   <script src="themes.js"></script>
 </head>
 <body>
@@ -409,16 +410,12 @@
     </form>
   </main>
 
-  <main id="setup" hidden>
-    <h2>Connect Kairos</h2>
-    <p id="setup-where">Run this once in PowerShell, in your Kairos folder:</p>
-    <pre id="setup-command">.\kairos.exe browser install</pre>
-    <p id="setup-note" class="muted">On Mac or Linux, use ./kairos browser install. Then open this again.</p>
-  </main>
+  <main id="setup" hidden></main>
 
   <datalist id="projects"></datalist>
   <p id="error" role="alert"></p>
   <div id="tip" role="tooltip" hidden></div>
+  <script src="setup.js"></script>
   <script src="clock.js"></script>
   <script src="confirm.js"></script>
   <script src="limits.js"></script>

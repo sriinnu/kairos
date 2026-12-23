@@ -78,6 +78,10 @@ type Response struct {
 	Deletion int64 `json:"deletion,omitempty"`
 
 	Error string `json:"error,omitempty"`
+
+	// Version is on every answer. An extension from a store updates by itself, the
+	// program doesn't.
+	Version string `json:"version"`
 }
 
 // Serve answers messages until the browser closes the pipe. Nothing else may
@@ -109,6 +113,7 @@ func Serve(in io.Reader, out io.Writer, handle func(Request) (Response, error)) 
 			res = Response{Error: err.Error()}
 		}
 
+		res.Version = Version
 		reply, err := json.Marshal(res)
 		if err != nil {
 			return err

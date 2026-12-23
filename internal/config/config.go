@@ -59,6 +59,11 @@ type Config struct {
 }
 
 func Load() (*Config, error) {
+	if Installed() {
+		if _, err := HoursFolder(); err != nil {
+			return nil, err
+		}
+	}
 	configPath := getConfigPath()
 
 	cfg := getDefaultConfig()
@@ -136,6 +141,12 @@ func getDefaultConfig() *Config {
 }
 
 func getProjectRoot() string {
+	if Installed() {
+		// Load reports an error here.
+		if folder, _ := HoursFolder(); folder != "" {
+			return folder
+		}
+	}
 	var candidates []string
 	if exe, err := os.Executable(); err == nil {
 		candidates = append(candidates, filepath.Dir(exe))
@@ -143,7 +154,10 @@ func getProjectRoot() string {
 	if cwd, err := os.Getwd(); err == nil {
 		candidates = append(candidates, cwd)
 	}
+	return projectRootFrom(candidates)
+}
 
+func projectRootFrom(candidates []string) string {
 	for _, start := range candidates {
 		if root, ok := findProjectRoot(start); ok {
 			return root

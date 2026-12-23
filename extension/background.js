@@ -15,6 +15,7 @@ async function askKairos(request, mayRemind = false) {
     const notConnected = /not found|forbidden/i.test(error.message);
     return { error: error.message, notConnected };
   }
+  await compareVersions(reply.version);
   if (reply.status) {
     useFormat(reply.status.format);
     await showBadge(reply.status.active);
@@ -22,6 +23,29 @@ async function askKairos(request, mayRemind = false) {
     await remind(reply.status, mayRemind, reply.suggestions);
   }
   return reply;
+}
+
+// An installer updates the program, a store updates the extension, so one can be
+// ahead. Only the first two numbers matter. Pages show it, see setup.js.
+async function compareVersions(program = '0.0') {
+  const { version } = chrome.runtime.getManifest();
+  const number = (text) => text.split('.').slice(0, 2).reduce((sum, part) => sum * 1000 + Number(part), 0);
+  const difference = number(program) - number(version);
+  const behind = difference < 0 ? 'program' : difference > 0 ? 'extension' : '';
+  const saved = await chrome.storage.local.get(['behind', 'reloadedFor']);
+  if (saved.behind !== behind) await chrome.storage.local.set({ behind });
+  return { behind, mayReload: saved.reloadedFor !== program };
+}
+
+// After an installer has replaced the files of the extension, loading it again is
+// all that is left. Tried once for each version, and never while a page is open.
+async function catchUp(program) {
+  const { behind, mayReload } = await compareVersions(program);
+  if (behind !== 'extension' || !mayReload) return;
+  const pages = await chrome.runtime.getContexts({ contextTypes: ['POPUP', 'TAB'] });
+  if (pages.length) return;
+  await chrome.storage.local.set({ reloadedFor: program });
+  chrome.runtime.reload();
 }
 
 async function showBadge(active) {
@@ -193,7 +217,10 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
   return true;
 });
 
-const refresh = () => askKairos({ action: 'status' }, true);
+async function refresh() {
+  const reply = await askKairos({ action: 'status' }, true);
+  if (reply.version) await catchUp(reply.version);
+}
 chrome.alarms.onAlarm.addListener(async ({ name }) => {
   if (name !== 'use' || await noteUse(await currentUse())) await refresh();
 });

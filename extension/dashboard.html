@@ -8,6 +8,7 @@
   <link rel="icon" href="icons/icon-32.png">
   <link rel="stylesheet" href="themes.css">
   <link rel="stylesheet" href="dashboard.css">
+  <link rel="stylesheet" href="setup.css">
   <script src="themes.js"></script>
 </head>
 <body>
@@ -182,12 +183,7 @@
     · <span id="version"></span>
   </footer>
 
-  <main id="setup" hidden>
-    <h1>Connect Kairos</h1>
-    <p id="setup-text">Run this once in PowerShell, in your Kairos folder. Then reload this page.</p>
-    <pre id="setup-command">.\kairos.exe browser install</pre>
-    <p id="setup-linux" class="muted">On Linux, use ./kairos browser install.</p>
-  </main>
+  <main id="setup" hidden></main>
 
   <dialog id="day" aria-labelledby="day-label">
     <header>
@@ -274,6 +270,7 @@
 
   <datalist id="projects"></datalist>
   <div id="tip" role="tooltip" popover="manual"></div>
+  <script src="setup.js"></script>
   <script src="clock.js"></script>
   <script src="confirm.js"></script>
   <script src="limits.js"></script>

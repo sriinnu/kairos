@@ -42,6 +42,11 @@ var browserInstallCmd = &cobra.Command{
 		if err != nil {
 			return err
 		}
+		if config.Installed() {
+			if workDir, err = installedHours(); err != nil {
+				return err
+			}
+		}
 		conf, err := config.Load()
 		if err != nil {
 			return err
@@ -59,12 +64,44 @@ var browserUninstallCmd = &cobra.Command{
 	Short: "Disconnect the browser extension",
 	Args:  cobra.NoArgs,
 	RunE: func(cmd *cobra.Command, args []string) error {
+		if exe, err := os.Executable(); err == nil && config.Installed() {
+			// Another Kairos, such as one built from source, may have taken over.
+			if connected, ok := browser.Connected(); ok && connected != exe {
+				fmt.Printf("The browser uses the Kairos in %s, so its connection stays.\n", filepath.Dir(connected))
+				return nil
+			}
+		}
 		if err := browser.Uninstall(); err != nil {
 			return err
 		}
 		fmt.Println("Browser connection removed. Your hours are unchanged.")
 		return nil
 	},
+}
+
+// callerID is the extension that started Kairos, if one did.
+var callerID string
+
+// installedHours finds the hours for a Kairos that an installer put here, makes
+// their folder on the first start, and returns it. Hours that the browser shows
+// until now are used where they are.
+func installedHours() (string, error) {
+	if connected, ok := browser.Connected(); ok && !config.IsInstalled(filepath.Dir(connected)) {
+		settings, err := browser.LoadSettings()
+		if err != nil {
+			settings = &browser.Settings{}
+		}
+		if folder, ok := config.FindHours(filepath.Dir(connected), settings.WorkDir); ok {
+			if err := config.UseHoursIn(folder); err != nil {
+				return "", err
+			}
+		}
+	}
+	folder, err := config.HoursFolder()
+	if err != nil {
+		return "", err
+	}
+	return folder, os.MkdirAll(filepath.Join(folder, ".kairos"), 0755)
 }
 
 var browserHostCmd = &cobra.Command{
@@ -91,7 +128,11 @@ func openForBrowser() (*browser.Service, *storage.Database, error) {
 	if err != nil {
 		return nil, nil, fmt.Errorf("run \"kairos browser install\" again: %w", err)
 	}
-	if err := os.Chdir(settings.WorkDir); err != nil {
+	if err := settings.SawExtension(callerID); err != nil {
+		return nil, nil, err
+	}
+	// An installed Kairos knows where the hours are, and says so if they are gone.
+	if err := os.Chdir(settings.WorkDir); err != nil && !config.Installed() {
 		return nil, nil, fmt.Errorf("run \"kairos browser install\" again: %w", err)
 	}
 	conf, err := config.Load()
@@ -117,8 +158,11 @@ func openForBrowser() (*browser.Service, *storage.Database, error) {
 func init() {
 	// The browser starts the program with the extension's address as its first
 	// argument and can't be told to pass a subcommand.
-	if len(os.Args) > 1 && os.Args[1] == browser.Origin {
-		os.Args = []string{os.Args[0], "browser", "host"}
+	if len(os.Args) > 1 {
+		if id, ok := browser.CallerID(os.Args[1]); ok {
+			callerID = id
+			os.Args = []string{os.Args[0], "browser", "host"}
+		}
 	}
 	browserCmd.AddCommand(browserInstallCmd, browserUninstallCmd, browserHostCmd)
 	rootCmd.AddCommand(browserCmd)

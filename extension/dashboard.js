@@ -156,11 +156,6 @@ $('period').addEventListener('click', () => $('date').showPicker());
 $('date').addEventListener('change', () => $('date').value && go({ date: $('date').value }));
 $('import').addEventListener('click', () => { location.href = 'import.html'; });
 $('move').addEventListener('click', () => { location.href = 'move.html'; });
-if (navigator.platform.startsWith('Mac')) {
-  $('setup-text').textContent = 'Run this once in Terminal. Then reload this page.';
-  $('setup-command').textContent = 'sh ~/Kairos/setup.sh';
-  $('setup-linux').hidden = true;
-}
 $('add').addEventListener('click', () => openDay(status.date));
 
 // Details on hover, or on focus with the keyboard. The first line is a heading.

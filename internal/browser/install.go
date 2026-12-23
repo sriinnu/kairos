@@ -15,14 +15,60 @@ const (
 	// ExtensionID follows from "key" in extension/manifest.json. Only this
 	// extension may talk to Kairos.
 	ExtensionID = "hegpmkahfkefmbckocmhdnlhmmcfejkm"
-	// Origin is what the browser passes as the first argument when it starts Kairos.
-	Origin = "chrome-extension://" + ExtensionID + "/"
+
+	// The stores give the extension IDs of their own. Each is known once the package
+	// is uploaded as a draft, before anyone can install it. Fill it in then, and
+	// build the installers after that.
+	ChromeStoreID = ""
+	EdgeStoreID   = ""
+
+	// Version is the one in extension/manifest.json. The extension compares them.
+	Version = "0.12.0"
 )
+
+// Extensions are the IDs that may talk to Kairos.
+func Extensions() []string {
+	ids := []string{ExtensionID}
+	for _, id := range []string{ChromeStoreID, EdgeStoreID} {
+		if id != "" {
+			ids = append(ids, id)
+		}
+	}
+	return ids
+}
+
+func origin(id string) string { return "chrome-extension://" + id + "/" }
+
+// CallerID returns the extension that started Kairos. The browser passes its
+// address as the first argument.
+func CallerID(arg string) (string, bool) {
+	for _, id := range Extensions() {
+		if arg == origin(id) {
+			return id, true
+		}
+	}
+	return "", false
+}
 
 // Settings remembers where `kairos browser install` ran. Kairos can look for its
 // data from the current directory, and the browser starts it somewhere else.
 type Settings struct {
 	WorkDir string `json:"work_dir"`
+	// Extension is the one that asked last, so empty until it is added.
+	Extension string `json:"extension,omitempty"`
+}
+
+// SawExtension remembers which extension is in use, for `kairos dashboard`.
+func (s *Settings) SawExtension(id string) error {
+	if id == "" || s.Extension == id {
+		return nil
+	}
+	dir, err := dataDir()
+	if err != nil {
+		return err
+	}
+	s.Extension = id
+	return writeJSON(filepath.Join(dir, "settings.json"), s)
 }
 
 func dataDir() (string, error) {
@@ -46,21 +92,56 @@ func LoadSettings() (*Settings, error) {
 	return &settings, json.Unmarshal(data, &settings)
 }
 
+// Connected returns the program that the browser starts now.
+func Connected() (exe string, ok bool) {
+	var dirs []string
+	if runtime.GOOS == "windows" {
+		if dir, err := dataDir(); err == nil {
+			dirs = []string{dir}
+		}
+	} else {
+		dirs, _ = hostDirs()
+	}
+	for _, dir := range dirs {
+		data, err := os.ReadFile(filepath.Join(dir, HostName+".json"))
+		if err != nil {
+			continue
+		}
+		var manifest struct{ Path string }
+		if json.Unmarshal(data, &manifest) == nil && manifest.Path != "" {
+			return manifest.Path, true
+		}
+	}
+	return "", false
+}
+
 // Install registers exe with Chrome, Edge and Chromium for the current user.
 func Install(exe, workDir string) error {
 	dir, err := dataDir()
 	if err != nil {
 		return err
 	}
-	if err := writeJSON(filepath.Join(dir, "settings.json"), Settings{WorkDir: workDir}); err != nil {
+	settings := Settings{WorkDir: workDir}
+	// After an update the same extension goes on. Another program comes with
+	// another extension folder, which has to be added first.
+	if before, ok := Connected(); ok && before == exe {
+		if old, err := LoadSettings(); err == nil {
+			settings.Extension = old.Extension
+		}
+	}
+	if err := writeJSON(filepath.Join(dir, "settings.json"), settings); err != nil {
 		return err
+	}
+	var origins []string
+	for _, id := range Extensions() {
+		origins = append(origins, origin(id))
 	}
 	manifest := map[string]interface{}{
 		"name":            HostName,
 		"description":     "Kairos work hours",
 		"path":            exe,
 		"type":            "stdio",
-		"allowed_origins": []string{Origin},
+		"allowed_origins": origins,
 	}
 
 	if runtime.GOOS == "windows" {

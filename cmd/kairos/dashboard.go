@@ -24,14 +24,15 @@ there is no server to start or stop.`,
 	// Replaces the root setup: opening a page needs no hours.
 	PersistentPreRunE: func(cmd *cobra.Command, args []string) error { return nil },
 	RunE: func(cmd *cobra.Command, args []string) error {
-		if _, err := browser.LoadSettings(); err != nil {
+		settings, err := browser.LoadSettings()
+		if err != nil {
 			return fmt.Errorf("connect the extension first with \"kairos browser install\"")
 		}
 		program, err := findBrowser(dashboardBrowser)
 		if err != nil {
 			return err
 		}
-		if err := exec.Command(program, browser.DashboardPage).Start(); err != nil {
+		if err := exec.Command(program, settings.DashboardPage()).Start(); err != nil {
 			return fmt.Errorf("could not open the browser: %w", err)
 		}
 		fmt.Println("Opening the dashboard. If the page is blocked, add the Kairos extension to that browser first.")
@@ -56,7 +57,7 @@ func findBrowser(name string) (string, error) {
 	if name != "" {
 		return "", fmt.Errorf("could not find %q; use chrome, edge or chromium", name)
 	}
-	return "", fmt.Errorf("could not find Chrome or Edge; open %s in your browser", browser.DashboardPage)
+	return "", fmt.Errorf("could not find Chrome or Edge on this computer")
 }
 
 type browserProgram struct {

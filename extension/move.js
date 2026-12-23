@@ -33,9 +33,6 @@ function showError(message) {
 
 function checked(reply) {
   if (reply.notConnected) {
-    const mac = navigator.platform.startsWith('Mac');
-    $('setup-text').textContent = `Run this once in ${mac ? 'Terminal' : 'PowerShell, in your Kairos folder'}. Then reload this page.`;
-    $('setup-command').textContent = mac ? 'sh ~/Kairos/setup.sh' : '.\\kairos.exe browser install';
     show('setup');
     throw new Error('');
   }

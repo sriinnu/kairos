@@ -40,6 +40,12 @@ Point at a bar, a total or the toolbar icon for details.
 
 ## Install
 
+**Windows:** run `Kairos-Setup.exe`. **Mac:** open `Kairos-for-Mac.zip` and follow
+`Start here.txt`. The browser then opens with the last steps. Run a newer one to
+update. Your hours stay, also when you remove Kairos.
+
+Or by hand, with a Kairos folder of your own:
+
 1. In the Kairos folder, connect Kairos to the browser:
 
    ```powershell
@@ -165,10 +171,6 @@ and Linux, and back again.
 - The computers don't update each other, so track on one at a time.
 - `kairos export all` and `kairos import <file>` do the same, without the colors and
   reminders.
-
-On a Mac, `sh setup.sh` from the Mac download puts Kairos in the folder `Kairos` in
-your home folder and connects Chrome or Edge. Run it again from a newer download to update; your hours
-stay.
 
 ## Correcting past days
 

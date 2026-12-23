@@ -12,7 +12,8 @@ for chip in arm64:apple amd64:intel; do
   CGO_ENABLED=0 GOOS=darwin GOARCH=${chip%:*} go build -trimpath -tags timetzdata -ldflags '-s -w' \
     -o "$kit/program/kairos-${chip#*:}" ./cmd/kairos
 done
-cp -R extension mac/setup.sh "mac/Start here.txt" LICENSE "$kit/"
+cp -R extension mac/setup.sh mac/*.command "mac/Start here.txt" installers/installed.txt LICENSE "$kit/"
+chmod +x "$kit/"*.command
 rm -f "$work/Kairos-for-Mac.zip"
 (cd "$work" && zip -qr -X Kairos-for-Mac.zip "Kairos for Mac")
 cp "$work/Kairos-for-Mac.zip" "$out/"

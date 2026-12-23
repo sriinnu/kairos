@@ -208,9 +208,12 @@ func TestExtensionIDMatchesManifest(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var manifest struct{ Key string }
+	var manifest struct{ Key, Version string }
 	if err := json.Unmarshal(data, &manifest); err != nil {
 		t.Fatal(err)
+	}
+	if manifest.Version != Version {
+		t.Fatalf("manifest has version %s, install.go has %s", manifest.Version, Version)
 	}
 	key, err := base64.StdEncoding.DecodeString(manifest.Key)
 	if err != nil {

@@ -1276,12 +1276,6 @@ $('light-panel').addEventListener('change', () => {
   applyTheme();
 });
 
-if (navigator.platform.startsWith('Mac')) {
-  $('setup-where').textContent = 'Run this once in Terminal:';
-  $('setup-command').textContent = 'sh ~/Kairos/setup.sh';
-  $('setup-note').textContent = 'If Kairos is in another folder, run ./kairos browser install there. Then open this again.';
-}
-
 // First start
 
 let countries;

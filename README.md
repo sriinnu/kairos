@@ -113,6 +113,8 @@ Keep the `kairos` folder where it is, because your hours are saved in it. If you
 `browser install` again. More about the extension, and how exactly hours are counted, is in the
 [extension guide](extension/README.md).
 
+Installers for people without Go, and how to build them: [installers/README.md](installers/README.md).
+
 ## Privacy
 
 - **Your hours stay on your computer**, in one database file in the folder `.kairos`.

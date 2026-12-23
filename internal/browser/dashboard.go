@@ -5,8 +5,14 @@ import (
 	"github.com/kairos/internal/storage"
 )
 
-// DashboardPage is the address of the full page inside the extension.
-const DashboardPage = Origin + "dashboard.html"
+// DashboardPage is the address of the full page inside the extension in use.
+func (s *Settings) DashboardPage() string {
+	id := s.Extension
+	if id == "" {
+		id = ExtensionID
+	}
+	return origin(id) + "dashboard.html"
+}
 
 // Dashboard is a week, month or year day by day, for the full page.
 type Dashboard struct {

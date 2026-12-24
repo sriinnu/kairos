@@ -1,9 +1,12 @@
 # AI and assistants
 
-Kairos works completely without AI. If you want it, there are two ways:
+Time tracking works without AI, a subscription or an API key.
 
-- **[Ask Kairos](#ask-kairos)** a question in the terminal, and a language model answers with your hours.
-- **[Connect an assistant](#connect-an-assistant)**, such as Claude Code, so that it can read your hours itself.
+| How you want to ask about your hours | What you need |
+|---|---|
+| In your own [assistant](#connect-an-assistant) | A signed-in assistant that supports MCP. Ask it to read your hours and answer directly. |
+| In the terminal with a [local model](#on-your-computer-with-ollama) | Ollama and a downloaded model. No cloud key is needed. |
+| In the terminal with a [cloud model](#in-the-cloud) | An API key for the provider you choose. API usage can cost extra. |
 
 ## Ask Kairos
 
@@ -19,7 +22,7 @@ kairos analyze     # my work patterns
 | [Ollama](https://ollama.com) | On your computer | The default |
 | OpenAI | In the cloud | Needs an API key |
 | Gemini | In the cloud | Needs an API key |
-| Claude | In the cloud | Doesn't work yet, because Kairos turns down valid keys |
+| Claude | In the cloud | Needs an API key |
 
 ### On your computer, with Ollama
 
@@ -30,7 +33,8 @@ ollama pull llama3.2
 kairos ask "Can I leave now?"
 ```
 
-For another model or address, run `kairos setup --interactive`.
+For another model or address, run `kairos setup --interactive`. Use a base address without
+embedded credentials, a query or a fragment. A remote Ollama address sends your data to that host.
 
 ### In the cloud
 
@@ -40,18 +44,76 @@ Choose the provider:
 kairos setup --provider openai
 ```
 
-Then add your key to `.kairos/config.yaml`, with a model that your account can use:
+Choose the model in `.kairos/config.yaml`; for example:
 
 ```yaml
-openai_api_key: your-key
 openai_model: gpt-4
 ```
 
-For Gemini these are `gemini_api_key` and `gemini_model`. The built-in model names are old, so
-choose a current one. Keys are only read from this file, not from environment variables, and are saved as
-plain text. Git leaves the file out, and an export for another computer doesn't contain them.
+Choose a model your account can access. For Gemini, use the bare model ID, such as
+`gemini-2.5-flash`, without a `models/` prefix, path, query or fragment. Set the key for the chosen
+provider in the environment of the process that starts Kairos. Avoid putting the key in shell
+history, command arguments or screenshots.
 
-**What is sent.** Only when you run `ask`, `predict` or `analyze`, and only to the provider you chose: your
+| Provider | Environment variable | Legacy YAML field |
+|---|---|---|
+| OpenAI | `OPENAI_API_KEY` | `openai_api_key` |
+| Claude | `ANTHROPIC_API_KEY` | `claude_api_key` |
+| Gemini | `GEMINI_API_KEY` | `gemini_api_key` |
+
+Kairos checks the selected provider's environment variable first. Empty values and whitespace
+don't count. With no override, it uses the native store if enabled, otherwise the legacy YAML
+field. Kairos never saves environment or store keys to the file.
+
+Run `kairos config` to see the provider, whether a key is set and its source. This checks local
+configuration only. It doesn't verify the key with a provider. The store may prompt when you
+check the configuration, select a provider or use AI. Tracking hours, updating the time zone,
+starting MCP, exporting and using Ollama don't require a cloud credential lookup.
+
+Before sending a question, Kairos checks model metadata. OpenAI and Claude must return a
+nonempty list of model IDs, Gemini must identify the requested model, and Ollama must list
+at least one named model. A list alone cannot confirm access to a particular model.
+
+Cloud requests use HTTPS and send keys only in headers. OpenAI uses Bearer authorization,
+Claude uses `x-api-key` and Gemini uses `x-goog-api-key`. Kairos refuses redirects. If a probe
+fails, check the selected key for HTTP 401, account or model access for 403 and quota for 429.
+Retry a timeout or server error later. Kairos omits upstream error bodies from diagnostics.
+
+#### Native credential store (macOS and Windows)
+
+Create an entry specifically for Kairos using the operating system's credential manager, then set
+`credential_store: true` in the YAML file. This flag is local to this computer.
+
+- macOS: in Keychain Access, create a generic password item named
+  `com.sriinnu.kairos.api-key`, account `openai`, `claude`, or `gemini`, and the corresponding
+  API key as its password. Kairos performs a targeted lookup for that service/account.
+- Windows: in Credential Manager → Windows Credentials, add a Generic Credential with target
+  `com.sriinnu.kairos.api-key/openai`, `com.sriinnu.kairos.api-key/claude`, or
+  `com.sriinnu.kairos.api-key/gemini`. Enter the provider as the user name and the API key as the
+  password. Use the GUI password field (UTF-16 text), not an arbitrary binary credential blob.
+
+Kairos does not create, enumerate, migrate or delete keychain entries. An environment key still
+wins; if the store flag is enabled but the entry is missing, locked or unreadable, Kairos does
+not fall back to a possibly stale YAML key. On Linux and other systems leave the flag off and
+use the environment or the legacy file. Restart the CLI or MCP server after changing credentials.
+The browser may not inherit the environment of your terminal; the browser currently has no AI
+key-entry feature. Never put API keys in the extension's storage.
+
+On macOS and Linux, Kairos uses owner read/write mode (0600) on its configuration file and repairs
+an existing file on read or save. Use a user-owned `.kairos` directory without group or public
+write access. Kairos rejects linked config files, a symlinked config directory and ambiguous
+credential fields. Use a single YAML mapping with plain credential fields and no merge keys.
+Mode bits don't encrypt data or guarantee privacy under additional filesystem ACLs. On Windows,
+use an account-private folder with restrictive inherited ACLs and prefer Credential Manager. Remove a legacy plaintext key from the YAML after
+confirming your new source is working. Do not copy the YAML to another computer or paste it into
+a bug report. The portable export uses a separate settings schema and omits keys and the store flag.
+
+If an older version may have exposed a key through config permissions, an error, a request URL,
+or a diagnostic log, rotate that key with the provider. Changing permissions cannot undo past
+exposure.
+
+**What is sent.** The `ask`, `predict` and `analyze` commands and the MCP `think` tool can contact
+the provider you chose. Depending on the request, that provider can receive your
 question, your hours for each day of this week, today and the month, when you started, your plan, the hours of
 leave, and with `analyze` the totals of the last three archived months.
 Notes, projects and the kind of leave are not sent.
@@ -70,7 +132,13 @@ In Claude Code:
 claude mcp add --transport http kairos http://localhost:8765/mcp
 ```
 
-For other assistants, `kairos mcp register` prints the configuration.
+For other assistants, `kairos mcp register` prints the configuration. Use your assistant's official
+login separately, where its plan supports MCP. The assistant connects to Kairos. Kairos never reads or reuses
+another application's login files, cookies, OAuth tokens or subscription credentials.
+
+The MCP `think` tool can make a separate API request using the provider selected in Kairos.
+This may incur charges even when your assistant has a paid plan. Other MCP tools work without
+provider credentials. With no available provider, `think` returns a local fallback.
 
 Only programs on this computer can reach the server, because it has no login. What an assistant reads from it
 goes wherever that assistant runs.

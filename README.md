@@ -130,7 +130,7 @@ Open **Move data** on the dashboard and save everything in one file: hours, leav
 projects, settings and colors. Open the same page on the other computer and choose the file. It
 works between Windows, Mac and Linux, shows you first what will change, and can be undone.
 
-The file isn't encrypted, so keep it to yourself. API keys are never in it.
+The file isn't encrypted, so keep it to yourself. Kairos excludes API key settings. Keep secrets out of notes and other exported text.
 
 ## In the terminal
 
@@ -152,8 +152,23 @@ and settings are in the [command reference](docs/commands.md).
 ## Ask about your hours
 
 `kairos ask "Can I leave now?"` answers with a language model, on your computer with Ollama or
-from OpenAI or Gemini. Assistants such as Claude Code can also read your hours through the built-in
-MCP server. This part is young: [what works today, and how to set it up](docs/ai.md).
+from OpenAI, Claude or Gemini. Set `OPENAI_API_KEY`, `ANTHROPIC_API_KEY` or `GEMINI_API_KEY` for
+the provider you choose. The environment takes priority over an optional Kairos entry in macOS
+Keychain or Windows Credential Manager. Legacy YAML keys work only with the store disabled.
+Run `kairos config` to see the source without printing the key or contacting a provider.
+See [AI setup and key rotation](docs/ai.md#in-the-cloud).
+
+**Using an assistant plan.** Sign in to your assistant separately, run `kairos mcp start` and
+[connect the assistant to Kairos](docs/ai.md#connect-an-assistant). It can ask for your hours
+through MCP. The `think` tool can also call your configured provider and incur API charges.
+
+- [Claude Code](https://code.claude.com/docs/en/legal-and-compliance) handles its own login and plan.
+- [OpenAI](https://developers.openai.com/siwc/quickstart) offers a registered sign-in flow for
+  eligible clients. Kairos doesn't implement it.
+- [Google Antigravity](https://antigravity.google/docs/faq) supports MCP through its own client.
+  Direct Gemini requests from Kairos require an API key.
+
+Kairos never reads another application's login files or reuses its tokens.
 
 ## Contributing
 

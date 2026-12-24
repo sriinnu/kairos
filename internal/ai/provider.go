@@ -5,9 +5,9 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"io"
 	"net/http"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/kairos/internal/config"
@@ -15,18 +15,17 @@ import (
 	"github.com/kairos/internal/work"
 )
 
-// Provider interface for AI services
 type Provider interface {
-	Name() string
-	IsAvailable() bool
-	Ask(question string, ctx *WorkContext) (string, error)
-	Predict(weekProgress *tracker.WeekProgress) (string, error)
-	Analyze(dq *DataQuerier) (string, error)
+	probe(context.Context) error
+	Ask(parent context.Context, question string, ctx *WorkContext) (string, error)
+	Predict(parent context.Context, weekProgress *tracker.WeekProgress) (string, error)
+	Analyze(parent context.Context, dq *DataQuerier) (string, error)
 }
 
-// AIService manages AI providers
 type AIService struct {
 	provider Provider
+	once     sync.Once
+	initErr  error
 	cfg      *config.Config
 }
 
@@ -37,73 +36,107 @@ func (s *AIService) now() time.Time {
 	return time.Now()
 }
 
-// NewAIService creates an AI service with the configured provider
 func NewAIService(cfg *config.Config) *AIService {
-	return &AIService{
-		cfg: cfg,
-	}
+	return &AIService{cfg: cfg}
 }
 
-// Initialize sets up the provider based on config
+// Resolve credentials once, on first use. MCP can issue concurrent requests.
 func (s *AIService) Initialize() error {
-	switch s.cfg.AIProvider {
-	case config.ProviderOllama:
-		s.provider = NewOllamaProvider(s.cfg.OllamaURL, s.cfg.OllamaModel, s.cfg.GetLocation())
-	case config.ProviderOpenAI:
-		s.provider = NewOpenAIProvider(s.cfg.OpenAIModel, s.cfg.OpenAIAPIKey, s.cfg.GetLocation())
-	case config.ProviderClaude:
-		s.provider = NewClaudeProvider(s.cfg.ClaudeModel, s.cfg.ClaudeAPIKey, s.cfg.GetLocation())
-	case config.ProviderGemini:
-		s.provider = NewGeminiProvider(s.cfg.GeminiModel, s.cfg.GeminiAPIKey, s.cfg.GetLocation())
-	default:
-		return fmt.Errorf("unknown AI provider: %s", s.cfg.AIProvider)
-	}
-	return nil
+	s.once.Do(func() {
+		cfg := s.cfg
+		loc := cfg.GetLocation()
+		switch cfg.AIProvider {
+		case config.ProviderOllama:
+			s.provider = NewOllamaProvider(cfg.OllamaURL, cfg.OllamaModel, loc)
+		case config.ProviderOpenAI:
+			s.provider = NewOpenAIProvider(cfg.OpenAIModel, cfg.GetAPIKey(), loc)
+		case config.ProviderClaude:
+			s.provider = NewClaudeProvider(cfg.ClaudeModel, cfg.GetAPIKey(), loc)
+		case config.ProviderGemini:
+			s.provider = NewGeminiProvider(cfg.GeminiModel, cfg.GetAPIKey(), loc)
+		default:
+			s.initErr = fmt.Errorf("unknown AI provider")
+		}
+	})
+	return s.initErr
 }
 
-// IsAvailable checks if the current provider is available
+// Connect probes once and keeps the sanitized reason for CLI callers.
+func (s *AIService) Connect(ctx context.Context) (Provider, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	if err := s.Initialize(); err != nil {
+		return nil, err
+	}
+	if err := s.provider.probe(ctx); err != nil {
+		return nil, err
+	}
+	return s.provider, nil
+}
+
 func (s *AIService) IsAvailable() bool {
-	if s.provider == nil {
+	_, err := s.Connect(context.Background())
+	return err == nil
+}
+
+// Only Gemini looks up one specific model. A list endpoint can return
+// a partial page and does not establish access to a particular model.
+func validModelResponse(provider config.AIProvider, model string, data []byte) bool {
+	var response struct {
+		Error  json.RawMessage
+		Name   string
+		Data   []struct{ ID string }
+		Models []struct{ Name string }
+	}
+	if json.Unmarshal(data, &response) != nil || response.Error != nil {
 		return false
 	}
-	return s.provider.IsAvailable()
-}
-
-// Name returns the current provider name
-func (s *AIService) Name() string {
-	if s.provider == nil {
-		return "none"
+	switch provider {
+	case config.ProviderGemini:
+		return response.Name == "models/"+model
+	case config.ProviderOpenAI, config.ProviderClaude:
+		for _, item := range response.Data {
+			if strings.TrimSpace(item.ID) == "" {
+				return false
+			}
+		}
+		return len(response.Data) > 0
+	case config.ProviderOllama:
+		for _, item := range response.Models {
+			if strings.TrimSpace(item.Name) == "" {
+				return false
+			}
+		}
+		return len(response.Models) > 0
+	default:
+		return false
 	}
-	return s.provider.Name()
 }
 
 // Ask sends a question to the AI
 func (s *AIService) Ask(question string, ctx *WorkContext) (string, error) {
-	if s.provider == nil {
+	if !s.IsAvailable() {
 		return s.offlineAsk(question, ctx), nil
 	}
 
-	if !s.provider.IsAvailable() {
-		return s.offlineAsk(question, ctx), nil
-	}
-
-	return s.provider.Ask(question, ctx)
+	return s.provider.Ask(context.Background(), question, ctx)
 }
 
 // Predict generates predictions
 func (s *AIService) Predict(weekProgress *tracker.WeekProgress) (string, error) {
-	if s.provider == nil || !s.provider.IsAvailable() {
+	if !s.IsAvailable() {
 		return s.offlinePredict(weekProgress), nil
 	}
-	return s.provider.Predict(weekProgress)
+	return s.provider.Predict(context.Background(), weekProgress)
 }
 
 // Analyze provides work pattern analysis
 func (s *AIService) Analyze(dq *DataQuerier) (string, error) {
-	if s.provider == nil || !s.provider.IsAvailable() {
+	if !s.IsAvailable() {
 		return s.offlineAnalyze(dq), nil
 	}
-	return s.provider.Analyze(dq)
+	return s.provider.Analyze(context.Background(), dq)
 }
 
 // offlineAsk provides rule-based responses when AI is unavailable
@@ -271,34 +304,43 @@ func (o *OllamaProvider) now() time.Time {
 	return time.Now()
 }
 
-func (o *OllamaProvider) Name() string {
-	return "Ollama (" + o.model + ")"
-}
-
-func (o *OllamaProvider) IsAvailable() bool {
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+func (o *OllamaProvider) probe(parent context.Context) error {
+	if err := config.CheckOllamaURL(o.baseURL); err != nil {
+		return err
+	}
+	ctx, cancel := context.WithTimeout(parent, 5*time.Second)
 	defer cancel()
 
 	req, err := http.NewRequestWithContext(ctx, "GET", o.baseURL+"/api/tags", nil)
 	if err != nil {
-		return false
+		return requestError("Ollama", ctx, err)
 	}
 
 	resp, err := o.client.Do(req)
 	if err != nil {
-		return false
+		return requestError("Ollama", ctx, err)
 	}
 	defer resp.Body.Close()
 
-	return resp.StatusCode == 200
+	if resp.StatusCode != http.StatusOK {
+		return statusError("Ollama", resp.StatusCode)
+	}
+	data, err := readResponse("Ollama", ctx, resp.Body)
+	if err != nil {
+		return err
+	}
+	if !validModelResponse(config.ProviderOllama, o.model, data) {
+		return fmt.Errorf("Ollama returned an invalid response")
+	}
+	return nil
 }
 
-func (o *OllamaProvider) Ask(question string, ctx *WorkContext) (string, error) {
+func (o *OllamaProvider) Ask(parent context.Context, question string, ctx *WorkContext) (string, error) {
 	prompt := o.buildPrompt(question, ctx)
-	return o.query(prompt + ctx.LeaveNote)
+	return o.query(parent, prompt+ctx.LeaveNote)
 }
 
-func (o *OllamaProvider) Predict(weekProgress *tracker.WeekProgress) (string, error) {
+func (o *OllamaProvider) Predict(parent context.Context, weekProgress *tracker.WeekProgress) (string, error) {
 	remainingDays := weekProgress.RemainingWorkDays(o.now())
 	dailyTarget := 0.0
 	if remainingDays > 0 && weekProgress.RemainingHours > 0 {
@@ -327,10 +369,10 @@ Respond in a friendly, concise manner.`,
 		remainingDays,
 		dailyTarget)
 
-	return o.query(prompt + leaveNote(weekProgress))
+	return o.query(parent, prompt+leaveNote(weekProgress))
 }
 
-func (o *OllamaProvider) Analyze(dq *DataQuerier) (string, error) {
+func (o *OllamaProvider) Analyze(parent context.Context, dq *DataQuerier) (string, error) {
 	dataContext, err := dq.BuildDataContext()
 	if err != nil {
 		return "", err
@@ -346,11 +388,14 @@ Provide a brief analysis of:
 
 Keep it concise (3-4 sentences max).`, dataContext)
 
-	return o.query(prompt)
+	return o.query(parent, prompt)
 }
 
-func (o *OllamaProvider) query(prompt string) (string, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+func (o *OllamaProvider) query(parent context.Context, prompt string) (string, error) {
+	if err := config.CheckOllamaURL(o.baseURL); err != nil {
+		return "", err
+	}
+	ctx, cancel := context.WithTimeout(parent, 60*time.Second)
 	defer cancel()
 
 	reqBody := map[string]interface{}{
@@ -361,35 +406,29 @@ func (o *OllamaProvider) query(prompt string) (string, error) {
 
 	jsonBody, err := json.Marshal(reqBody)
 	if err != nil {
-		return "", err
+		return "", fmt.Errorf("Ollama request could not be prepared")
 	}
-
-	req, err := http.NewRequestWithContext(ctx, "POST", o.baseURL+"/api/generate", bytes.NewBuffer(jsonBody))
+	req, err := http.NewRequestWithContext(ctx, "POST", o.baseURL+"/api/generate", bytes.NewReader(jsonBody))
 	if err != nil {
-		return "", err
+		return "", fmt.Errorf("invalid Ollama address")
 	}
 	req.Header.Set("Content-Type", "application/json")
-
 	resp, err := o.client.Do(req)
 	if err != nil {
-		return "", fmt.Errorf("failed to connect to Ollama: %w", err)
+		return "", requestError("Ollama", ctx, err)
 	}
 	defer resp.Body.Close()
-
-	body, err := io.ReadAll(resp.Body)
+	if resp.StatusCode != http.StatusOK {
+		return "", statusError("Ollama", resp.StatusCode)
+	}
+	body, err := readResponse("Ollama", ctx, resp.Body)
 	if err != nil {
 		return "", err
 	}
-
-	if resp.StatusCode != http.StatusOK {
-		return "", fmt.Errorf("ollama returned status %d: %s", resp.StatusCode, string(body))
-	}
-
 	var result OllamaResponse
-	if err := json.Unmarshal(body, &result); err != nil {
-		return "", fmt.Errorf("failed to parse response: %w", err)
+	if err := json.Unmarshal(body, &result); err != nil || strings.TrimSpace(result.Response) == "" {
+		return "", fmt.Errorf("Ollama returned an invalid response")
 	}
-
 	return result.Response, nil
 }
 
@@ -435,62 +474,17 @@ type OllamaResponse struct {
 
 // ==================== OpenAI Provider ====================
 
-type OpenAIProvider struct {
-	model  string
-	apiKey string
-	client *http.Client
-	loc    *time.Location
-}
+type OpenAIProvider struct{ cloudProvider }
 
 func NewOpenAIProvider(model, apiKey string, loc *time.Location) *OpenAIProvider {
-	return &OpenAIProvider{
-		model:  model,
-		apiKey: apiKey,
-		client: &http.Client{
-			Timeout: 60 * time.Second,
-		},
-		loc: loc,
-	}
+	return &OpenAIProvider{newCloudProvider(config.ProviderOpenAI, model, apiKey, loc)}
 }
 
-func (o *OpenAIProvider) now() time.Time {
-	if o.loc != nil {
-		return time.Now().In(o.loc)
-	}
-	return time.Now()
+func (o *OpenAIProvider) Ask(parent context.Context, question string, ctx *WorkContext) (string, error) {
+	return o.chatCompletion(parent, o.buildMessages(question, ctx))
 }
 
-func (o *OpenAIProvider) Name() string {
-	return "OpenAI (" + o.model + ")"
-}
-
-func (o *OpenAIProvider) IsAvailable() bool {
-	if o.apiKey == "" {
-		return false
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-
-	req, err := http.NewRequestWithContext(ctx, "GET", "https://api.openai.com/v1/models", nil)
-	if err != nil {
-		return false
-	}
-	req.Header.Set("Authorization", "Bearer "+o.apiKey)
-
-	resp, err := o.client.Do(req)
-	if err != nil {
-		return false
-	}
-	defer resp.Body.Close()
-
-	return resp.StatusCode == 200
-}
-
-func (o *OpenAIProvider) Ask(question string, ctx *WorkContext) (string, error) {
-	return o.chatCompletion(o.buildMessages(question, ctx))
-}
-
-func (o *OpenAIProvider) Predict(weekProgress *tracker.WeekProgress) (string, error) {
+func (o *OpenAIProvider) Predict(parent context.Context, weekProgress *tracker.WeekProgress) (string, error) {
 	remainingDays := weekProgress.RemainingWorkDays(o.now())
 	dailyTarget := 0.0
 	if remainingDays > 0 && weekProgress.RemainingHours > 0 {
@@ -511,13 +505,13 @@ Predict when I'll reach my goal and if I'm on track.`,
 		weekProgress.TotalHours, weeklyGoal, weekProgress.DaysWorkedCount,
 		weekProgress.RemainingHours, remainingDays, dailyTarget)
 
-	return o.chatCompletion([]OpenAIMessage{
+	return o.chatCompletion(parent, []OpenAIMessage{
 		{Role: "system", Content: systemMsg},
 		{Role: "user", Content: userMsg + leaveNote(weekProgress)},
 	})
 }
 
-func (o *OpenAIProvider) Analyze(dq *DataQuerier) (string, error) {
+func (o *OpenAIProvider) Analyze(parent context.Context, dq *DataQuerier) (string, error) {
 	dataContext, err := dq.BuildDataContext()
 	if err != nil {
 		return "", err
@@ -526,7 +520,7 @@ func (o *OpenAIProvider) Analyze(dq *DataQuerier) (string, error) {
 	systemMsg := "You are a work hours analyst. Keep responses concise (3-4 sentences)."
 	userMsg := "Analyze my work patterns and give one actionable suggestion:\n\n" + dataContext
 
-	return o.chatCompletion([]OpenAIMessage{
+	return o.chatCompletion(parent, []OpenAIMessage{
 		{Role: "system", Content: systemMsg},
 		{Role: "user", Content: userMsg},
 	})
@@ -554,56 +548,21 @@ func (o *OpenAIProvider) buildMessages(question string, ctx *WorkContext) []Open
 	}
 }
 
-func (o *OpenAIProvider) chatCompletion(messages []OpenAIMessage) (string, error) {
-	if o.apiKey == "" {
-		return "", fmt.Errorf("OpenAI API key not set. Add it as OpenAIAPIKey to .kairos/config.yaml")
-	}
-
+func (o *OpenAIProvider) chatCompletion(parent context.Context, messages []OpenAIMessage) (string, error) {
 	reqBody := OpenAIRequest{
 		Model:    o.model,
 		Messages: messages,
 	}
 
-	jsonBody, err := json.Marshal(reqBody)
-	if err != nil {
-		return "", err
-	}
-
-	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
-	defer cancel()
-
-	req, err := http.NewRequestWithContext(ctx, "POST", "https://api.openai.com/v1/chat/completions", bytes.NewBuffer(jsonBody))
-	if err != nil {
-		return "", err
-	}
-	req.Header.Set("Authorization", "Bearer "+o.apiKey)
-	req.Header.Set("Content-Type", "application/json")
-
-	resp, err := o.client.Do(req)
-	if err != nil {
-		return "", fmt.Errorf("OpenAI request failed: %w", err)
-	}
-	defer resp.Body.Close()
-
-	body, err := io.ReadAll(resp.Body)
-	if err != nil {
-		return "", err
-	}
-
-	if resp.StatusCode != http.StatusOK {
-		return "", fmt.Errorf("OpenAI error: %s", string(body))
-	}
-
 	var result OpenAIResponse
-	if err := json.Unmarshal(body, &result); err != nil {
-		return "", fmt.Errorf("failed to parse response: %w", err)
+	if err := o.request(parent, reqBody, &result); err != nil {
+		return "", err
 	}
-
 	if len(result.Choices) == 0 {
 		return "", fmt.Errorf("no response from OpenAI")
 	}
 
-	return result.Choices[0].Message.Content, nil
+	return o.answer(result.Choices[0].Message.Content)
 }
 
 type OpenAIMessage struct {
@@ -624,63 +583,17 @@ type OpenAIResponse struct {
 
 // ==================== Claude Provider ====================
 
-type ClaudeProvider struct {
-	model  string
-	apiKey string
-	client *http.Client
-	loc    *time.Location
-}
+type ClaudeProvider struct{ cloudProvider }
 
 func NewClaudeProvider(model, apiKey string, loc *time.Location) *ClaudeProvider {
-	return &ClaudeProvider{
-		model:  model,
-		apiKey: apiKey,
-		client: &http.Client{
-			Timeout: 60 * time.Second,
-		},
-		loc: loc,
-	}
+	return &ClaudeProvider{newCloudProvider(config.ProviderClaude, model, apiKey, loc)}
 }
 
-func (c *ClaudeProvider) now() time.Time {
-	if c.loc != nil {
-		return time.Now().In(c.loc)
-	}
-	return time.Now()
+func (c *ClaudeProvider) Ask(parent context.Context, question string, ctx *WorkContext) (string, error) {
+	return c.claudeMessage(parent, c.buildPrompt(question, ctx)+ctx.LeaveNote)
 }
 
-func (c *ClaudeProvider) Name() string {
-	return "Claude (" + c.model + ")"
-}
-
-func (c *ClaudeProvider) IsAvailable() bool {
-	if c.apiKey == "" {
-		return false
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-
-	req, err := http.NewRequestWithContext(ctx, "GET", "https://api.anthropic.com/v1/messages", nil)
-	if err != nil {
-		return false
-	}
-	req.Header.Set("x-api-key", c.apiKey)
-	req.Header.Set("anthropic-version", "2023-06-01")
-
-	resp, err := c.client.Do(req)
-	if err != nil {
-		return false
-	}
-	defer resp.Body.Close()
-
-	return resp.StatusCode == 200 || resp.StatusCode == 401 // 401 = valid key, wrong endpoint
-}
-
-func (c *ClaudeProvider) Ask(question string, ctx *WorkContext) (string, error) {
-	return c.claudeMessage(c.buildPrompt(question, ctx) + ctx.LeaveNote)
-}
-
-func (c *ClaudeProvider) Predict(weekProgress *tracker.WeekProgress) (string, error) {
+func (c *ClaudeProvider) Predict(parent context.Context, weekProgress *tracker.WeekProgress) (string, error) {
 	remainingDays := weekProgress.RemainingWorkDays(c.now())
 	dailyTarget := 0.0
 	if remainingDays > 0 && weekProgress.RemainingHours > 0 {
@@ -697,17 +610,17 @@ Predict when I'll reach my goal and if I'm on track. Keep response concise.`,
 		weekProgress.TotalHours, weeklyGoal, weekProgress.DaysWorkedCount,
 		weekProgress.RemainingHours, remainingDays, dailyTarget)
 
-	return c.claudeMessage(prompt + leaveNote(weekProgress))
+	return c.claudeMessage(parent, prompt+leaveNote(weekProgress))
 }
 
-func (c *ClaudeProvider) Analyze(dq *DataQuerier) (string, error) {
+func (c *ClaudeProvider) Analyze(parent context.Context, dq *DataQuerier) (string, error) {
 	dataContext, err := dq.BuildDataContext()
 	if err != nil {
 		return "", err
 	}
 
 	prompt := "Analyze my work patterns and give one actionable suggestion:\n\n" + dataContext
-	return c.claudeMessage(prompt)
+	return c.claudeMessage(parent, prompt)
 }
 
 func (c *ClaudeProvider) buildPrompt(question string, ctx *WorkContext) string {
@@ -726,11 +639,7 @@ Question: %s`,
 		question)
 }
 
-func (c *ClaudeProvider) claudeMessage(prompt string) (string, error) {
-	if c.apiKey == "" {
-		return "", fmt.Errorf("Claude API key not set. Add it as ClaudeAPIKey to .kairos/config.yaml")
-	}
-
+func (c *ClaudeProvider) claudeMessage(parent context.Context, prompt string) (string, error) {
 	reqBody := ClaudeRequest{
 		Model: c.model,
 		Messages: []ClaudeMessage{
@@ -739,43 +648,14 @@ func (c *ClaudeProvider) claudeMessage(prompt string) (string, error) {
 		MaxTokens: 1024,
 	}
 
-	jsonBody, err := json.Marshal(reqBody)
-	if err != nil {
-		return "", err
-	}
-
-	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
-	defer cancel()
-
-	req, err := http.NewRequestWithContext(ctx, "POST", "https://api.anthropic.com/v1/messages", bytes.NewBuffer(jsonBody))
-	if err != nil {
-		return "", err
-	}
-	req.Header.Set("x-api-key", c.apiKey)
-	req.Header.Set("anthropic-version", "2023-06-01")
-	req.Header.Set("Content-Type", "application/json")
-
-	resp, err := c.client.Do(req)
-	if err != nil {
-		return "", fmt.Errorf("Claude request failed: %w", err)
-	}
-	defer resp.Body.Close()
-
-	body, err := io.ReadAll(resp.Body)
-	if err != nil {
-		return "", err
-	}
-
-	if resp.StatusCode != http.StatusOK {
-		return "", fmt.Errorf("Claude error: %s", string(body))
-	}
-
 	var result ClaudeResponse
-	if err := json.Unmarshal(body, &result); err != nil {
-		return "", fmt.Errorf("failed to parse response: %w", err)
+	if err := c.request(parent, reqBody, &result); err != nil {
+		return "", err
 	}
-
-	return result.Content[0].Text, nil
+	if len(result.Content) == 0 {
+		return "", fmt.Errorf("no response from Claude")
+	}
+	return c.answer(result.Content[0].Text)
 }
 
 type ClaudeMessage struct {
@@ -797,62 +677,17 @@ type ClaudeResponse struct {
 
 // ==================== Gemini Provider ====================
 
-type GeminiProvider struct {
-	model  string
-	apiKey string
-	client *http.Client
-	loc    *time.Location
-}
+type GeminiProvider struct{ cloudProvider }
 
 func NewGeminiProvider(model, apiKey string, loc *time.Location) *GeminiProvider {
-	return &GeminiProvider{
-		model:  model,
-		apiKey: apiKey,
-		client: &http.Client{
-			Timeout: 60 * time.Second,
-		},
-		loc: loc,
-	}
+	return &GeminiProvider{newCloudProvider(config.ProviderGemini, model, apiKey, loc)}
 }
 
-func (g *GeminiProvider) now() time.Time {
-	if g.loc != nil {
-		return time.Now().In(g.loc)
-	}
-	return time.Now()
+func (g *GeminiProvider) Ask(parent context.Context, question string, ctx *WorkContext) (string, error) {
+	return g.geminiGenerate(parent, g.buildPrompt(question, ctx)+ctx.LeaveNote)
 }
 
-func (g *GeminiProvider) Name() string {
-	return "Gemini (" + g.model + ")"
-}
-
-func (g *GeminiProvider) IsAvailable() bool {
-	if g.apiKey == "" {
-		return false
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-
-	url := fmt.Sprintf("https://generativelanguage.googleapis.com/v1beta/models/%s?key=%s", g.model, g.apiKey)
-	req, err := http.NewRequestWithContext(ctx, "GET", url, nil)
-	if err != nil {
-		return false
-	}
-
-	resp, err := g.client.Do(req)
-	if err != nil {
-		return false
-	}
-	defer resp.Body.Close()
-
-	return resp.StatusCode == 200
-}
-
-func (g *GeminiProvider) Ask(question string, ctx *WorkContext) (string, error) {
-	return g.geminiGenerate(g.buildPrompt(question, ctx) + ctx.LeaveNote)
-}
-
-func (g *GeminiProvider) Predict(weekProgress *tracker.WeekProgress) (string, error) {
+func (g *GeminiProvider) Predict(parent context.Context, weekProgress *tracker.WeekProgress) (string, error) {
 	remainingDays := weekProgress.RemainingWorkDays(g.now())
 	weeklyGoal := weeklyGoalFromProgress(weekProgress)
 
@@ -861,17 +696,17 @@ Predict when I'll reach my goal. Be concise.`,
 		weekProgress.TotalHours, weeklyGoal, weekProgress.DaysWorkedCount,
 		weekProgress.RemainingHours, remainingDays)
 
-	return g.geminiGenerate(prompt + leaveNote(weekProgress))
+	return g.geminiGenerate(parent, prompt+leaveNote(weekProgress))
 }
 
-func (g *GeminiProvider) Analyze(dq *DataQuerier) (string, error) {
+func (g *GeminiProvider) Analyze(parent context.Context, dq *DataQuerier) (string, error) {
 	dataContext, err := dq.BuildDataContext()
 	if err != nil {
 		return "", err
 	}
 
 	prompt := "Analyze work patterns, give one suggestion:\n\n" + dataContext
-	return g.geminiGenerate(prompt)
+	return g.geminiGenerate(parent, prompt)
 }
 
 func (g *GeminiProvider) buildPrompt(question string, ctx *WorkContext) string {
@@ -886,13 +721,7 @@ func (g *GeminiProvider) buildPrompt(question string, ctx *WorkContext) string {
 		question)
 }
 
-func (g *GeminiProvider) geminiGenerate(prompt string) (string, error) {
-	if g.apiKey == "" {
-		return "", fmt.Errorf("Gemini API key not set. Add it as GeminiAPIKey to .kairos/config.yaml")
-	}
-
-	url := fmt.Sprintf("https://generativelanguage.googleapis.com/v1beta/models/%s:generateContent?key=%s", g.model, g.apiKey)
-
+func (g *GeminiProvider) geminiGenerate(parent context.Context, prompt string) (string, error) {
 	reqBody := GeminiRequest{
 		Contents: []GeminiContent{
 			{
@@ -903,45 +732,15 @@ func (g *GeminiProvider) geminiGenerate(prompt string) (string, error) {
 		},
 	}
 
-	jsonBody, err := json.Marshal(reqBody)
-	if err != nil {
-		return "", err
-	}
-
-	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
-	defer cancel()
-
-	req, err := http.NewRequestWithContext(ctx, "POST", url, bytes.NewBuffer(jsonBody))
-	if err != nil {
-		return "", err
-	}
-	req.Header.Set("Content-Type", "application/json")
-
-	resp, err := g.client.Do(req)
-	if err != nil {
-		return "", fmt.Errorf("Gemini request failed: %w", err)
-	}
-	defer resp.Body.Close()
-
-	body, err := io.ReadAll(resp.Body)
-	if err != nil {
-		return "", err
-	}
-
-	if resp.StatusCode != http.StatusOK {
-		return "", fmt.Errorf("Gemini error: %s", string(body))
-	}
-
 	var result GeminiResponse
-	if err := json.Unmarshal(body, &result); err != nil {
-		return "", fmt.Errorf("failed to parse response: %w", err)
+	if err := g.request(parent, reqBody, &result); err != nil {
+		return "", err
 	}
-
 	if len(result.Candidates) == 0 || len(result.Candidates[0].Content.Parts) == 0 {
 		return "", fmt.Errorf("no response from Gemini")
 	}
 
-	return result.Candidates[0].Content.Parts[0].Text, nil
+	return g.answer(result.Candidates[0].Content.Parts[0].Text)
 }
 
 type GeminiContent struct {

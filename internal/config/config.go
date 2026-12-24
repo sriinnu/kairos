@@ -1,7 +1,11 @@
 package config
 
 import (
+	"bytes"
+	"errors"
 	"fmt"
+	"io"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -44,19 +48,26 @@ type Config struct {
 
 	// OpenAI settings
 	OpenAIModel  string `yaml:"OpenAIModel"`
-	OpenAIAPIKey string `yaml:"OpenAIAPIKey"`
+	OpenAIAPIKey string `yaml:"-" json:"-"`
 
 	// Claude settings
 	ClaudeModel  string `yaml:"ClaudeModel"`
-	ClaudeAPIKey string `yaml:"ClaudeAPIKey"`
+	ClaudeAPIKey string `yaml:"-" json:"-"`
 
 	// Gemini settings
 	GeminiModel  string `yaml:"GeminiModel"`
-	GeminiAPIKey string `yaml:"GeminiAPIKey"`
+	GeminiAPIKey string `yaml:"-" json:"-"`
+
+	// CredentialStore opts into the Kairos-specific OS credential store.
+	CredentialStore bool `yaml:"-" json:"-"`
 
 	// AutoArchive writes past months to Markdown files on their own
 	AutoArchive bool `yaml:"AutoArchive"`
 }
+
+// Do not let a diagnostic dump of a config expose legacy credentials.
+func (Config) String() string     { return "Kairos config (private)" }
+func (c Config) GoString() string { return c.String() }
 
 func Load() (*Config, error) {
 	if Installed() {
@@ -67,19 +78,8 @@ func Load() (*Config, error) {
 	configPath := getConfigPath()
 
 	cfg := getDefaultConfig()
-	data, err := os.ReadFile(configPath)
-	if err != nil {
-		if !os.IsNotExist(err) {
-			return nil, err
-		}
-	} else {
-		var raw map[string]interface{}
-		if err := yaml.Unmarshal(data, &raw); err != nil {
-			return nil, err
-		}
-		if err := applyConfigMap(cfg, raw); err != nil {
-			return nil, err
-		}
+	if err := loadConfigFile(configPath, cfg); err != nil {
+		return nil, err
 	}
 
 	// Apply defaults for missing values
@@ -115,6 +115,67 @@ func Load() (*Config, error) {
 	}
 
 	return cfg, nil
+}
+
+// loadConfigFile loads only settings from disk. Environment and store keys are
+// resolved at use time, never added to this persisted representation.
+func loadConfigFile(path string, cfg *Config) error {
+	data, err := readPrivateConfig(path)
+	if os.IsNotExist(err) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	_, raw, err := decodeConfig(data)
+	if err != nil {
+		return err
+	}
+	if err := applyConfigMap(cfg, raw); err != nil {
+		return fmt.Errorf("invalid config settings; check config.yaml without sharing its contents")
+	}
+	return nil
+}
+
+// Use the same validation for reads and edits. Decoding only a yaml.Node
+// misses duplicate keys, and decoding only a map loses comments on save.
+func decodeConfig(data []byte) (*yaml.Node, map[string]any, error) {
+	invalid := errors.New("invalid config YAML; check config.yaml without sharing its contents")
+	var doc yaml.Node
+	decoder := yaml.NewDecoder(bytes.NewReader(data))
+	if err := decoder.Decode(&doc); err == io.EOF {
+		// A comment-only file has no YAML nodes to carry the comments.
+		doc = yaml.Node{Kind: yaml.DocumentNode, HeadComment: strings.TrimSpace(string(data)), Content: []*yaml.Node{{Kind: yaml.MappingNode}}}
+	} else if err != nil || len(doc.Content) != 1 || doc.Content[0].Kind != yaml.MappingNode ||
+		decoder.Decode(new(yaml.Node)) != io.EOF {
+		return nil, nil, invalid
+	}
+	// Reject ambiguous security settings and aliases that could copy a key
+	// into a printable or portable setting. Never include YAML values in errors.
+	seen := make(map[string]bool)
+	items := doc.Content[0].Content
+	for i := 0; i < len(items); i += 2 {
+		key, value := items[i], items[i+1]
+		if key.Kind != yaml.ScalarNode || key.ShortTag() == "!!merge" {
+			return nil, nil, invalid
+		}
+		field := normalizeKey(key.Value)
+		if field == "provider" {
+			field = "aiprovider"
+		}
+		switch field {
+		case "aiprovider", "credentialstore", "openaiapikey", "claudeapikey", "geminiapikey":
+			if seen[field] || value.Kind != yaml.ScalarNode || value.Anchor != "" {
+				return nil, nil, invalid
+			}
+			seen[field] = true
+		}
+	}
+	var raw map[string]any
+	if err := doc.Decode(&raw); err != nil {
+		return nil, nil, invalid
+	}
+	return &doc, raw, nil
 }
 
 func getConfigPath() string {
@@ -203,20 +264,6 @@ func (c *Config) GetLocation() *time.Location {
 // Now returns the current time in the configured timezone
 func (c *Config) Now() time.Time {
 	return time.Now().In(c.GetLocation())
-}
-
-// GetAPIKey returns the API key for the current provider
-func (c *Config) GetAPIKey() string {
-	switch c.AIProvider {
-	case ProviderOpenAI:
-		return c.OpenAIAPIKey
-	case ProviderClaude:
-		return c.ClaudeAPIKey
-	case ProviderGemini:
-		return c.GeminiAPIKey
-	default:
-		return ""
-	}
 }
 
 // GetModel returns the model name for the current provider
@@ -317,6 +364,12 @@ func applyConfigMap(cfg *Config, raw map[string]interface{}) error {
 			if s, ok := asString(value); ok && s != "" {
 				cfg.GeminiAPIKey = s
 			}
+		case "credentialstore":
+			b, ok := asBool(value)
+			if !ok {
+				return fmt.Errorf("CredentialStore must be true or false")
+			}
+			cfg.CredentialStore = b
 		case "autoarchive":
 			if b, ok := asBool(value); ok {
 				cfg.AutoArchive = b
@@ -523,12 +576,16 @@ func (c *Config) IsConfigured() bool {
 	switch c.AIProvider {
 	case ProviderOllama:
 		return c.OllamaURL != ""
-	case ProviderOpenAI:
-		return c.OpenAIAPIKey != ""
-	case ProviderClaude:
-		return c.ClaudeAPIKey != ""
-	case ProviderGemini:
-		return c.GeminiAPIKey != ""
+	case ProviderOpenAI, ProviderClaude, ProviderGemini:
+		return c.GetAPIKey() != ""
 	}
 	return false
+}
+
+// CheckOllamaURL accepts local or remote base addresses without embedded credentials.
+func CheckOllamaURL(address string) error {
+	if u, err := url.Parse(address); err != nil || u.Hostname() == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || (u.Scheme != "http" && u.Scheme != "https") {
+		return fmt.Errorf("enter an address like http://localhost:11434 without credentials, query or fragment")
+	}
+	return nil
 }

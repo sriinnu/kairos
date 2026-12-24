@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"io"
 	"math"
-	"net/url"
 	"os"
 	"strconv"
 	"strings"
@@ -121,7 +120,11 @@ func askSetup(in io.Reader, out io.Writer, current *config.Config, choice *setup
 		return false, err
 	}
 	if config.AIProvider(strings.ToLower(choice.provider)) == config.ProviderOllama {
-		if choice.OllamaURL, err = ask("Address of Ollama", current.OllamaURL, checkURL); err != nil {
+		address := current.OllamaURL
+		if config.CheckOllamaURL(address) != nil {
+			address = ""
+		}
+		if choice.OllamaURL, err = ask("Address of Ollama", address, config.CheckOllamaURL); err != nil {
 			return false, err
 		}
 		if choice.OllamaModel, err = ask("Ollama model", current.OllamaModel, func(string) error { return nil }); err != nil {
@@ -169,17 +172,13 @@ func saveSetup(choice setupChoice) error {
 	fmt.Printf("Saved in %s\n", config.Path())
 	fmt.Printf("  Hours:       %gh a week%s | %s\n", saved.Schedule().WeeklyHours(), hoursFrom, saved.Schedule())
 	fmt.Printf("  Time zone:   %s\n", saved.TimeZone)
-	fmt.Printf("  AI provider: %s\n", saved.AIProvider)
-	if !saved.IsConfigured() {
-		fmt.Printf("To use %s, add your key to that file as %s.\n", saved.AIProvider, keySetting[saved.AIProvider])
+	if choice.Provider != "" {
+		fmt.Println("  " + aiConnectionSummary(saved))
+	}
+	if env := config.APIKeyEnv(choice.Provider); env != "" {
+		fmt.Printf("Set %s, or configure a Kairos-specific key as described in docs/ai.md.\n", env)
 	}
 	return nil
-}
-
-var keySetting = map[config.AIProvider]string{
-	config.ProviderOpenAI: "OpenAIAPIKey",
-	config.ProviderClaude: "ClaudeAPIKey",
-	config.ProviderGemini: "GeminiAPIKey",
 }
 
 // withWeeklyHours makes every day longer or shorter by the same share, and leaves
@@ -236,14 +235,7 @@ func checkProvider(name string) error {
 	case config.ProviderOllama, config.ProviderOpenAI, config.ProviderClaude, config.ProviderGemini:
 		return nil
 	}
-	return fmt.Errorf("%q is not ollama, openai, claude or gemini", name)
-}
-
-func checkURL(address string) error {
-	if u, err := url.Parse(address); err != nil || u.Host == "" || (u.Scheme != "http" && u.Scheme != "https") {
-		return fmt.Errorf("%q is not an address like http://localhost:11434", address)
-	}
-	return nil
+	return fmt.Errorf("choose ollama, openai, claude or gemini")
 }
 
 func init() {

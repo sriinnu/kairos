@@ -7,6 +7,9 @@ import (
 )
 
 func TestGetAPIKey(t *testing.T) {
+	for _, env := range []string{"OPENAI_API_KEY", "ANTHROPIC_API_KEY", "GEMINI_API_KEY"} {
+		t.Setenv(env, "")
+	}
 	cfg := &Config{
 		AIProvider:   ProviderOllama,
 		OpenAIAPIKey: "openai-key",
@@ -29,7 +32,7 @@ func TestGetAPIKey(t *testing.T) {
 			cfg.AIProvider = tt.provider
 			result := cfg.GetAPIKey()
 			if result != tt.expected {
-				t.Errorf("GetAPIKey() = %q, want %q", result, tt.expected)
+				t.Error("wrong credential returned")
 			}
 		})
 	}
@@ -37,11 +40,11 @@ func TestGetAPIKey(t *testing.T) {
 
 func TestGetModel(t *testing.T) {
 	cfg := &Config{
-		AIProvider:   ProviderOllama,
-		OllamaModel:  "llama3.2",
-		OpenAIModel:  "gpt-4",
-		ClaudeModel:  "claude-sonnet-4-20250514",
-		GeminiModel:  "gemini-2.0-flash",
+		AIProvider:  ProviderOllama,
+		OllamaModel: "llama3.2",
+		OpenAIModel: "gpt-4",
+		ClaudeModel: "claude-sonnet-4-20250514",
+		GeminiModel: "gemini-2.0-flash",
 	}
 
 	tests := []struct {
@@ -110,9 +113,9 @@ func TestAIProviderConstants(t *testing.T) {
 
 func TestConfigValidation(t *testing.T) {
 	tests := []struct {
-		name    string
-		cfg     *Config
-		valid   bool
+		name  string
+		cfg   *Config
+		valid bool
 	}{
 		{
 			name:  "valid ollama config",

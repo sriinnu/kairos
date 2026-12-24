@@ -2,10 +2,12 @@ package config
 
 import (
 	"bytes"
+	"fmt"
 	"math"
 	"os"
 	"path/filepath"
 	"strconv"
+	"sync"
 	"time"
 
 	"github.com/kairos/internal/work"
@@ -104,44 +106,42 @@ func Path() string { return getConfigPath() }
 // ParseTimeZone reads a name such as Europe/Vienna or an offset such as UTC+01:00.
 func ParseTimeZone(name string) (*time.Location, bool) { return parseTimezone(name) }
 
+// Serialize edits within the browser host or MCP process.
+var configEdits sync.Mutex
+
 // editConfig changes settings in the config file and keeps the rest of it.
 func editConfig(path string, change func(settings *yaml.Node)) error {
-	mode := os.FileMode(0600)
-	data, err := os.ReadFile(path)
+	configEdits.Lock()
+	defer configEdits.Unlock()
+	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+		return err
+	}
+	dir, err := configDir(path)
+	if err != nil {
+		return err
+	}
+	defer dir.Close()
+	name := filepath.Base(path)
+	data, previous, err := readConfigAt(dir, name)
 	if err != nil && !os.IsNotExist(err) {
 		return err
 	}
-	if info, err := os.Stat(path); err == nil {
-		mode = info.Mode().Perm()
-	}
-
-	var doc yaml.Node
-	if err := yaml.Unmarshal(data, &doc); err != nil {
+	doc, _, err := decodeConfig(data)
+	if err != nil {
 		return err
-	}
-	if len(doc.Content) == 0 || doc.Content[0].Kind != yaml.MappingNode {
-		doc = yaml.Node{Kind: yaml.DocumentNode, Content: []*yaml.Node{{Kind: yaml.MappingNode}}}
 	}
 	change(doc.Content[0])
 
 	var out bytes.Buffer
 	encoder := yaml.NewEncoder(&out)
 	encoder.SetIndent(2)
-	if err := encoder.Encode(&doc); err != nil {
-		return err
+	if err := encoder.Encode(doc); err != nil {
+		return fmt.Errorf("could not encode config")
 	}
 	if err := encoder.Close(); err != nil {
-		return err
+		return fmt.Errorf("could not encode config")
 	}
-	if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
-		return err
-	}
-	// Replacing the file at once can't leave half a config behind.
-	next := path + ".new"
-	if err := os.WriteFile(next, out.Bytes(), mode); err != nil {
-		return err
-	}
-	return os.Rename(next, path)
+	return replacePrivateConfig(dir, name, previous, out.Bytes())
 }
 
 func number(f float64) string {
@@ -155,7 +155,8 @@ func setValue(settings, value *yaml.Node, names ...string) {
 	for i := 0; i+1 < len(settings.Content); i += 2 {
 		for _, name := range names {
 			if normalizeKey(settings.Content[i].Value) == normalizeKey(name) {
-				value.LineComment = settings.Content[i+1].LineComment
+				old := settings.Content[i+1]
+				value.HeadComment, value.LineComment, value.FootComment = old.HeadComment, old.LineComment, old.FootComment
 				settings.Content[i+1] = value
 				return
 			}

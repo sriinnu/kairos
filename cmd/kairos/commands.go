@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/kairos/internal/ai"
+	"github.com/kairos/internal/config"
 	"github.com/kairos/internal/report"
 	"github.com/kairos/internal/storage"
 	"github.com/kairos/internal/tracker"
@@ -418,8 +419,9 @@ var askCmd = &cobra.Command{
 	Long:    `Ask an AI-powered question about your work hours. Choose the provider with: kairos setup --provider ollama|openai|claude|gemini`,
 	Args:    cobra.MinimumNArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {
-		if !aiService.IsAvailable() {
-			return fmt.Errorf("%s is not available. Set it up with: kairos setup --interactive", aiService.Name())
+		provider, err := aiService.Connect(cmd.Context())
+		if err != nil {
+			return err
 		}
 
 		question := strings.Join(args, " ")
@@ -430,7 +432,7 @@ var askCmd = &cobra.Command{
 			return err
 		}
 
-		answer, err := aiService.Ask(question, ctx)
+		answer, err := provider.Ask(cmd.Context(), question, ctx)
 		if err != nil {
 			return err
 		}
@@ -445,8 +447,9 @@ var predictCmd = &cobra.Command{
 	Short: "AI prediction for goal completion",
 	Long:  `Get AI-powered predictions about when you'll reach your weekly goal.`,
 	RunE: func(cmd *cobra.Command, args []string) error {
-		if !aiService.IsAvailable() {
-			return fmt.Errorf("%s is not available. Set it up with: kairos setup --interactive", aiService.Name())
+		provider, err := aiService.Connect(cmd.Context())
+		if err != nil {
+			return err
 		}
 
 		weekProgress, err := trackerService.GetWeeklyProgress()
@@ -454,7 +457,7 @@ var predictCmd = &cobra.Command{
 			return err
 		}
 
-		prediction, err := aiService.Predict(weekProgress)
+		prediction, err := provider.Predict(cmd.Context(), weekProgress)
 		if err != nil {
 			return err
 		}
@@ -469,11 +472,12 @@ var analyzeCmd = &cobra.Command{
 	Short: "AI analysis of work patterns",
 	Long:  `Get AI-powered analysis of your work patterns and suggestions.`,
 	RunE: func(cmd *cobra.Command, args []string) error {
-		if !aiService.IsAvailable() {
-			return fmt.Errorf("%s is not available. Set it up with: kairos setup --interactive", aiService.Name())
+		provider, err := aiService.Connect(cmd.Context())
+		if err != nil {
+			return err
 		}
 
-		analysis, err := aiService.Analyze(dataQuerier)
+		analysis, err := provider.Analyze(cmd.Context(), dataQuerier)
 		if err != nil {
 			return err
 		}
@@ -488,7 +492,12 @@ var configCmd = &cobra.Command{
 	Short: "Show current configuration",
 	Long:  `Display the current configuration settings and work rules.`,
 	RunE: func(cmd *cobra.Command, args []string) error {
-		fmt.Printf("Config: DB=%s | Ollama=%s (%s)\n", cfg.DatabasePath, cfg.OllamaURL, cfg.OllamaModel)
+		address := cfg.OllamaURL
+		if config.CheckOllamaURL(address) != nil {
+			address = "(invalid address)"
+		}
+		fmt.Printf("Config: DB=%s | Ollama=%s (%s)\n", cfg.DatabasePath, address, cfg.OllamaModel)
+		fmt.Fprintln(cmd.OutOrStdout(), aiConnectionSummary(cfg))
 		fmt.Printf("Rules: Weekly: %.2fh | %s\n", cfg.WeeklyGoal, cfg.Schedule())
 		if from := trackerService.PlanFrom(); from.After(cfg.Now()) {
 			fmt.Printf("       These hours start on %s\n", from.Format("2 Jan 2006"))
@@ -496,6 +505,16 @@ var configCmd = &cobra.Command{
 		fmt.Printf("Leave: Counts toward weekly goal: %v | Vacation days per year: %s\n", cfg.LeaveTowardGoal, formatDays(cfg.VacationDays))
 		return nil
 	},
+}
+
+func aiConnectionSummary(c *config.Config) string {
+	provider := c.AIProvider
+	switch provider {
+	case config.ProviderOllama, config.ProviderOpenAI, config.ProviderClaude, config.ProviderGemini:
+	default:
+		provider = "unknown"
+	}
+	return fmt.Sprintf("AI: %s | %s", provider, c.APIKeyStatus())
 }
 
 var completionCmd = &cobra.Command{

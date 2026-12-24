@@ -15,6 +15,12 @@ Fixes go into the newest version. Older versions don't get separate fixes.
 
 - Your hours stay in a database on your own computer. Kairos has no server and no account.
 - The browser extension talks only to the Kairos program on the same computer.
-- AI commands send data to a provider only when you set one up. [docs/ai.md](../docs/ai.md) says what is sent.
-  API keys are stored as plain text in `.kairos/config.yaml`, so don't share that file.
+- AI commands and the MCP `think` tool can send data to the selected provider. [docs/ai.md](../docs/ai.md) says what is sent.
+  Use provider environment variables or the opt-in Kairos credential store (macOS/Windows).
+  Legacy keys in `.kairos/config.yaml` are plaintext; Kairos restricts that file to mode 0600 on
+  macOS/Linux. Use a private folder and check inherited ACLs, especially on Windows.
+  Portable settings exclude API keys and the store switch. Backups contain database content.
+  Keep credentials out of notes, model names and other fields. Kairos never looks up another
+  application's login credentials. Revoke and replace any key exposed by a previous version,
+  shared file or log. Check the new source with `kairos config` and restart any MCP server.
 - Exports and backups hold your complete hours and aren't encrypted. Keep them somewhere private.

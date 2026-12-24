@@ -387,3 +387,51 @@ func TestReadsOlderFormat(t *testing.T) {
 		t.Errorf("got %+v", c.Hours.Leave)
 	}
 }
+
+func TestExportExcludesConfiguredAndEnvironmentKeys(t *testing.T) {
+	const diskKey = "sentinel-local-config-key"
+	const envKey = "sentinel-local-environment-key"
+	for _, env := range []string{"OPENAI_API_KEY", "ANTHROPIC_API_KEY", "GEMINI_API_KEY"} {
+		t.Setenv(env, envKey)
+	}
+	conf := &config.Config{
+		AIProvider: config.ProviderGemini, WeeklyGoal: 40, GeminiModel: "test-model",
+		OpenAIAPIKey: diskKey, ClaudeAPIKey: diskKey, GeminiAPIKey: diskKey, CredentialStore: true,
+	}
+	c := newComputer(t)
+	c.settings = conf.Settings()
+	file := c.export()
+	lower := strings.ToLower(string(file))
+	if strings.Contains(string(file), diskKey) || strings.Contains(string(file), envKey) ||
+		strings.Contains(lower, "apikey") || strings.Contains(lower, "credentialstore") {
+		t.Fatal("transfer export includes credentials or machine-local store configuration")
+	}
+	content, err := Read(file)
+	if err != nil || !reflect.DeepEqual(content.Settings, conf.Settings()) {
+		t.Fatal("safe settings export does not round-trip")
+	}
+	// Even a well-formed file with a valid checksum cannot opt into a
+	// machine-specific key store or introduce credential fields.
+	var e envelope
+	c.must(json.Unmarshal(file, &e))
+	const fake = "synthetic-incoming-value"
+	injected := strings.Replace(string(e.Data), `"settings":{`, `"settings":{"credentialStore":true,"OpenAIAPIKey":"`+fake+`","ClaudeAPIKey":"`+fake+`","gemini_api_key":"`+fake+`",`, 1)
+	if !strings.Contains(injected, fake) {
+		t.Fatal("fixture did not include injected fields")
+	}
+	e.Data = json.RawMessage(injected)
+	e.Checksum = checksum(e.Data)
+	incoming, err := json.Marshal(e)
+	c.must(err)
+	for _, mode := range []Mode{Merge, Replace} {
+		dest := newComputer(t)
+		dest.bring(incoming, Options{Mode: mode, Settings: true})
+		if dest.saved == nil || !reflect.DeepEqual(*dest.saved, content.Settings) {
+			t.Fatal("import is not confined to portable settings")
+		}
+		dest.settings = *dest.saved
+		if strings.Contains(string(dest.export()), fake) {
+			t.Fatal("imported credential re-exported")
+		}
+	}
+}

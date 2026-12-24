@@ -54,29 +54,44 @@ func (s *Server) registerTools() {
 			analysisType, _ := args["analysis_type"].(string)
 			includeHistory, _ := args["include_history"].(bool)
 
-			weekProgress, _ := t.GetWeeklyProgress()
-
-			result := map[string]interface{}{
-				"question":      question,
-				"analysis_type": analysisType,
-				"timestamp":     time.Now().Format(time.RFC3339),
+			// Do not echo free-form input. The question can contain a pasted key.
+			result := map[string]interface{}{"timestamp": time.Now().Format(time.RFC3339)}
+			switch analysisType {
+			case "schedule", "productivity", "balance", "prediction":
+				result["analysis_type"] = analysisType
 			}
-
 			if includeHistory {
-				monthProgress, _ := t.GetMonthlyProgress()
+				weekProgress, err := t.GetWeeklyProgress()
+				if err != nil {
+					return nil, err
+				}
+				monthProgress, err := t.GetMonthlyProgress()
+				if err != nil {
+					return nil, err
+				}
 				result["week_hours"] = weekProgress.TotalHours
 				result["week_leave_hours"] = weekProgress.LeaveHours
 				result["month_hours"] = monthProgress.TotalHours
 				result["days_worked"] = weekProgress.DaysWorkedCount
 			}
 
-			// Use AI if available
-			if s.aiService != nil && s.aiService.IsAvailable() {
-				ctx, _ := ai.BuildWorkContext(t)
-				result["ai_response"], _ = s.aiService.Ask(question, ctx)
-			} else {
-				result["reasoning"] = "Analysis based on your work patterns"
+			// Leave non-AI tools and server startup independent of the key store.
+			if s.aiService != nil {
+				if provider, err := s.aiService.Connect(ctx); err == nil {
+					work, err := ai.BuildWorkContext(t)
+					if err != nil {
+						return nil, err
+					}
+					if answer, err := provider.Ask(ctx, question, work); err == nil {
+						result["ai_response"] = answer
+						return result, nil
+					}
+				}
 			}
+			if err := ctx.Err(); err != nil {
+				return nil, err
+			}
+			result["reasoning"] = "Analysis based on your work patterns"
 
 			return result, nil
 		},

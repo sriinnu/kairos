@@ -46,7 +46,6 @@ var rootCmd = &cobra.Command{
 			return err
 		}
 		aiService = ai.NewAIService(cfg)
-		aiService.Initialize()
 		historyPath := filepath.Join(filepath.Dir(cfg.DatabasePath), "history")
 		dataQuerier = ai.NewDataQuerierWithHistory(db, trackerService, historyPath)
 

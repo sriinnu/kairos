@@ -158,8 +158,9 @@ kairos visualize html -o report.html
 ```
 
 On macOS and Linux, `-o` writes a private report (mode `0600`) and replaces an existing report
-only after the new file is complete. Choose a regular file you own without links. Windows
-inherits the folder's permissions. With shell redirection (`>`), the shell sets file permissions.
+only after the new file is complete. Choose a regular file you own without links. On Windows,
+Kairos creates the report with a protected access list and refuses to replace a shared file.
+With shell redirection (`>`), the shell sets file permissions.
 
 In CSV, Kairos prefixes formula-like text with an apostrophe so a spreadsheet treats it as text.
 The apostrophe can be visible in a text editor. Your original notes and project names stay
@@ -208,6 +209,12 @@ with 150,000 across all lists including breaks. Each text field or archived mont
 hold up to 1 MiB. A transfer supports 1,200 archived months and 256 preferences of
 up to 64 KiB each. JSON objects can have up to 50,000 fields, nested up to 64 levels.
 The combined data must also fit so Kairos can save a copy for undo.
+
+Project names can have up to 100 characters, including spaces in a transfer. If preview
+rejects a name, shorten it on the source computer and export another copy. Browser status
+keeps recent suggestions when the full list would make the reply too large. It skips
+overlong names from older imports without changing the saved hours. If a browser view
+still exceeds the reply limit, use `kairos projects` or `kairos export csv -o hours.csv`.
 
 Keep custom leave accounts with their entries. Archived months containing HTML tags
 or Markdown link syntax can block import. Keep your original backup, inspect the
@@ -281,3 +288,13 @@ and `kairos completion --help` says where to put it.
 
 Kairos uses the `.kairos` folder next to the program, or in a folder above it. Git leaves it out, so
 your hours don't end up in a commit.
+
+For a custom `DatabasePath`, choose a private folder you own. Kairos checks the path
+before opening SQLite and leaves the permissions of a custom parent folder alone.
+Avoid links, shared writable folders and extra access grants. On Windows, the database
+folder must also keep new SQLite files private. Kairos refuses data files and folders
+that grant access to other ordinary accounts.
+
+If opening the database fails, quit Kairos and its browser host. Keep a backup of the
+entire folder, including any SQLite journal files. Copy it to a private location,
+update `DatabasePath` if needed and check `kairos status` before retiring the old copy.

@@ -4,6 +4,7 @@ package browser
 import (
 	"fmt"
 	"math"
+	"slices"
 	"time"
 
 	"github.com/kairos/internal/backup"
@@ -74,7 +75,7 @@ type Status struct {
 	Balance      *Balance      `json:"balance"`
 	// UsualStart is when work usually begins, as HH:MM.
 	UsualStart string `json:"usualStart"`
-	// Projects are all projects and clients, the last one first.
+	// Projects lists recent project suggestions, newest first.
 	Projects []string `json:"projects"`
 	// LeaveTypes are the kinds of leave to choose from.
 	LeaveTypes []LeaveType `json:"leaveTypes"`
@@ -148,6 +149,8 @@ func (s *Service) Status() (*Status, error) {
 	if status.Projects, err = s.db.Projects(); err != nil {
 		return nil, err
 	}
+	// Older imports could store names too large for a browser reply.
+	status.Projects = slices.DeleteFunc(status.Projects, func(name string) bool { return work.CheckProject(name) != nil })
 	day := s.tracker.PlannedMinutes(now)
 	leave := int(today.Total().Leave.Minutes())
 	status.TargetSeconds = int64(max(0, day-leave)) * 60
@@ -170,9 +173,11 @@ func (s *Service) Status() (*Status, error) {
 		Start:        open.StartTime,
 		Today:        dayKey(open.StartTime) == dayKey(now),
 		Breaks:       breaksOf(breaks),
-		Project:      open.Project,
 		LunchMinutes: lunch.Minutes,
 		LunchFrom:    lunch.From,
+	}
+	if work.CheckProject(open.Project) == nil {
+		status.Active.Project = open.Project
 	}
 	for _, b := range breaks {
 		if b.End == nil {

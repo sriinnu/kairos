@@ -1,4 +1,4 @@
-package browser
+package privatefile
 
 import (
 	"os"
@@ -9,7 +9,7 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-func TestRegistrationWindowsPermissions(t *testing.T) {
+func TestWindowsPathPermissions(t *testing.T) {
 	user, err := windows.StringToSid("S-1-5-21-1-2-3-1001")
 	if err != nil {
 		t.Fatal(err)
@@ -28,11 +28,11 @@ func TestRegistrationWindowsPermissions(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := checkWindowsAccess("test", sd, user, false); (err == nil) != tc.ok {
+		if err := checkWindowsAccess("test", sd, user, readable); (err == nil) != tc.ok {
 			t.Errorf("ACL %q, got %v", tc.acl, err)
 		}
 	}
-	if err := checkAccess("test", reparseInfo{}, false); err == nil || !strings.Contains(err.Error(), "reparse point") {
+	if err := CheckAccess("test", reparseInfo{}, false); err == nil || !strings.Contains(err.Error(), "reparse point") {
 		t.Error("did not reject reparse point before checking permissions")
 	}
 }

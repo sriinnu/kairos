@@ -224,3 +224,36 @@ func TestUntrustedDisplayFieldsAndArchiveMarkup(t *testing.T) {
 	_, err = dest.Preview(file, now)
 	dest.must(err)
 }
+
+func TestImportProjectLength(t *testing.T) {
+	source, dest := newComputer(t), newComputer(t)
+	source.work(4, "08:00", "10:00")
+	dest.work(5, "08:00", "11:00")
+	before := dest.snapshot()
+	c, err := Read(source.export())
+	source.must(err)
+	valid := strings.Repeat("時", 100)
+	for _, name := range []string{valid + "a", strings.Repeat(" ", 101), strings.Repeat("x", maxTextBytes)} {
+		c.Hours.Sessions[0].Project = name
+		file, err := c.encode()
+		source.must(err)
+		if _, err := dest.Preview(file, now); err == nil || !strings.Contains(err.Error(), "project") {
+			t.Fatalf("preview of %d bytes: %v", len(name), err)
+		}
+		for _, mode := range []Mode{Merge, Replace} {
+			if _, err := dest.Import(file, Options{Mode: mode}, nil, now); err == nil || !strings.Contains(err.Error(), "project") {
+				t.Fatalf("%v: %v", mode, err)
+			}
+		}
+		if !reflect.DeepEqual(before, dest.snapshot()) || dest.saved != nil {
+			t.Fatal("invalid project changed the destination")
+		}
+	}
+	c.Hours.Sessions[0].Project = valid
+	file, err := c.encode()
+	source.must(err)
+	dest.bring(file, Options{Mode: Replace})
+	if dest.snapshot().Sessions[0].Project != valid {
+		t.Fatal("100-character name changed")
+	}
+}

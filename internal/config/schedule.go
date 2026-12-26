@@ -10,6 +10,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/kairos/internal/privatefile"
 	"github.com/kairos/internal/work"
 	"gopkg.in/yaml.v3"
 )
@@ -113,7 +114,7 @@ var configEdits sync.Mutex
 func editConfig(path string, change func(settings *yaml.Node)) error {
 	configEdits.Lock()
 	defer configEdits.Unlock()
-	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+	if err := privatefile.EnsureDirectory(filepath.Dir(path)); err != nil {
 		return err
 	}
 	dir, err := configDir(path)

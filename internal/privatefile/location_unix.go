@@ -1,6 +1,6 @@
 //go:build !windows
 
-package browser
+package privatefile
 
 import (
 	"fmt"
@@ -8,7 +8,7 @@ import (
 	"syscall"
 )
 
-func checkAccess(path string, info os.FileInfo, ancestor bool) error {
+func CheckAccess(path string, info os.FileInfo, ancestor bool) error {
 	st, ok := info.Sys().(*syscall.Stat_t)
 	if !ok || (st.Uid != 0 && st.Uid != uint32(os.Geteuid())) {
 		return fmt.Errorf("untrusted owner of %q", path)

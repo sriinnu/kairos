@@ -21,12 +21,15 @@ func configDir(path string) (*os.Root, error) {
 	if !before.IsDir() {
 		return nil, errors.New("config directory must be a real directory")
 	}
+	if err := privatefile.CheckDataDirectory(dir); err != nil {
+		return nil, err
+	}
 	root, err := os.OpenRoot(dir)
 	if err != nil {
 		return nil, err
 	}
 	info, err := root.Stat(".")
-	if err != nil || !os.SameFile(before, info) || !privatefile.SafeDirectory(info) {
+	if err != nil || !os.SameFile(before, info) {
 		root.Close()
 		return nil, errors.New("unsafe config directory; check ownership and write permissions")
 	}

@@ -11,13 +11,25 @@ import (
 // A FIFO substituted after Lstat must not block the caller.
 const OpenFlags = syscall.O_NONBLOCK | syscall.O_NOFOLLOW
 
-func SafeDirectory(info os.FileInfo) bool {
-	return int(info.Sys().(*syscall.Stat_t).Uid) == os.Geteuid() && info.Mode().Perm()&0022 == 0
+func makeDirectory(path string) error {
+	return os.Mkdir(path, 0700)
+}
+
+// Create exclusively creates a private file.
+func Create(path string) (*os.File, error) {
+	return os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+}
+
+func checkDataDirectory(_ *os.File, info os.FileInfo) error {
+	if int(info.Sys().(*syscall.Stat_t).Uid) != os.Geteuid() || info.Mode().Perm()&0022 != 0 {
+		return errors.New("unsafe data directory; check ownership and write permissions")
+	}
+	return nil
 }
 
 func restrictDirectory(f *os.File, info os.FileInfo) error {
-	if !SafeDirectory(info) {
-		return errors.New("unsafe data directory; check ownership and write permissions")
+	if err := checkDataDirectory(f, info); err != nil {
+		return err
 	}
 	if info.Mode().Perm() != 0700 {
 		if err := f.Chmod(0700); err != nil {

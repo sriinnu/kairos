@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+
+	"github.com/kairos/internal/privatefile"
 )
 
 // The installers put this file next to the program. Kairos then keeps the hours
@@ -73,10 +75,10 @@ func UseHoursIn(folder string) error {
 	if err != nil {
 		return err
 	}
-	if err := os.MkdirAll(home, 0700); err != nil {
+	if err := privatefile.EnsureDirectory(home); err != nil {
 		return err
 	}
-	return os.WriteFile(filepath.Join(home, hoursFile), []byte(folder+"\n"), 0600)
+	return privatefile.Write(filepath.Join(home, hoursFile), folder+"\n")
 }
 
 // FindHours returns the folder whose hours a Kairos that isn't installed uses,

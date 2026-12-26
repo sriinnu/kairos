@@ -3,6 +3,7 @@ package storage
 import (
 	"database/sql"
 	"fmt"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -62,6 +63,14 @@ type Database struct {
 func New(path string, loc *time.Location) (*Database, error) {
 	if loc == nil {
 		loc = time.Local
+	}
+	// Pass the exact absolute path we validate to both SQLite drivers.
+	if strings.Contains(path, "?") || strings.HasPrefix(path, "file:") {
+		return nil, fmt.Errorf("expected a database filename, not a SQLite connection string")
+	}
+	path, err := filepath.Abs(path)
+	if err != nil {
+		return nil, err
 	}
 	if err := prepareDatabase(path); err != nil {
 		return nil, fmt.Errorf("cannot protect Kairos data: %w", err)

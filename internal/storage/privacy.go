@@ -1,18 +1,16 @@
 package storage
 
 import (
-	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
-	"strings"
 
 	"github.com/kairos/internal/privatefile"
 )
 
 // Reserve the empty file before SQLite writes the first page, including VACUUM INTO.
 func reserveDatabase(path string) error {
-	f, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_RDWR, 0600)
+	f, err := privatefile.Create(path)
 	if err != nil {
 		return err
 	}
@@ -53,10 +51,6 @@ func protectExisting(folder string, pattern *regexp.Regexp) error {
 }
 
 func prepareDatabase(path string) error {
-	// Both SQLite drivers treat a question mark as the start of connection options.
-	if strings.Contains(path, "?") || strings.HasPrefix(path, "file:") {
-		return fmt.Errorf("expected a database filename, not a SQLite connection string")
-	}
 	dir := filepath.Dir(path)
 	if filepath.Base(dir) == ".kairos" {
 		if err := privatefile.Dir(dir); err != nil {
@@ -67,7 +61,9 @@ func prepareDatabase(path string) error {
 				return err
 			}
 		}
-	} else if err := os.MkdirAll(dir, 0700); err != nil {
+	} else if err := privatefile.EnsureDirectory(dir); err != nil {
+		return err
+	} else if err := privatefile.CheckDataDirectory(dir); err != nil {
 		return err
 	}
 	if err := reserveDatabase(path); err != nil && !os.IsExist(err) {

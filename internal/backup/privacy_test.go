@@ -114,3 +114,37 @@ func TestUpgradeDoesNotFollowHistoryLink(t *testing.T) {
 	}
 	requireMode(t, other, 0755)
 }
+
+func TestCustomDatabaseRequiresProtectedParents(t *testing.T) {
+	root := t.TempDir()
+	dir := filepath.Join(root, "custom")
+	check(t, os.Mkdir(dir, 0755))
+	check(t, os.Chmod(dir, 0755))
+	path := filepath.Join(dir, "hours.db")
+	check(t, open(t, path).Close())
+	requireMode(t, dir, 0755)
+	check(t, os.Chmod(path, 0644))
+	defer os.Chmod(root, 0700)
+	for _, shared := range []string{root, dir} {
+		check(t, os.Chmod(shared, 0777))
+		for _, name := range []string{path, filepath.Join(dir, "new.db")} {
+			if db, err := storage.New(name, time.UTC); err == nil {
+				db.Close()
+				t.Errorf("accepted shared directory %q", shared)
+			}
+		}
+		requireMode(t, shared, 0777)
+		requireMode(t, path, 0644)
+		if _, err := os.Stat(filepath.Join(dir, "new.db")); !os.IsNotExist(err) {
+			t.Fatal("created database in shared location")
+		}
+		check(t, os.Chmod(shared, 0700))
+	}
+	link := filepath.Join(root, "linked")
+	check(t, os.Symlink(dir, link))
+	if db, err := storage.New(filepath.Join(link, "hours.db"), time.UTC); err == nil {
+		db.Close()
+		t.Fatal("accepted linked parent")
+	}
+	requireMode(t, path, 0644)
+}

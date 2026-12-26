@@ -2,6 +2,7 @@
 package privatefile
 
 import (
+	"crypto/rand"
 	"errors"
 	"fmt"
 	"io"
@@ -9,9 +10,22 @@ import (
 	"path/filepath"
 )
 
+// CheckDataDirectory validates a user-selected data folder without changing it.
+func CheckDataDirectory(path string) error {
+	if err := CheckDirectory(path); err != nil {
+		return err
+	}
+	f, info, err := openChecked(path, os.ModeDir)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	return checkDataDirectory(f, info)
+}
+
 // Dir is only for folders owned by Kairos.
 func Dir(path string) error {
-	if err := os.MkdirAll(path, 0700); err != nil {
+	if err := EnsureDirectory(path); err != nil {
 		return err
 	}
 	f, info, err := openChecked(path, os.ModeDir)
@@ -67,7 +81,7 @@ func Stage(path string, src io.Reader) (string, error) {
 }
 
 func stage(path string, write func(io.Writer) error) (string, error) {
-	f, err := os.CreateTemp(filepath.Dir(path), ".kairos-*.part")
+	f, err := Create(filepath.Join(filepath.Dir(path), ".kairos-"+rand.Text()+".part"))
 	if err != nil {
 		return "", err
 	}

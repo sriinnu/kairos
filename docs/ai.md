@@ -106,7 +106,9 @@ an existing file on read or save. Use a user-owned `.kairos` directory without g
 write access. Kairos rejects linked config files, a symlinked config directory and ambiguous
 credential fields. Use a single YAML mapping with plain credential fields and no merge keys.
 Mode bits don't encrypt data or guarantee privacy under additional filesystem ACLs. On Windows,
-use an account-private folder with restrictive inherited ACLs and prefer Credential Manager. Remove a legacy plaintext key from the YAML after
+Kairos checks the owner and access rules for configuration and MCP token files. If a file or
+data folder grants other ordinary accounts access, move your data to a private folder before
+retrying. Prefer Credential Manager. Remove a legacy plaintext key from the YAML after
 confirming your new source is working. Do not copy the YAML to another computer or paste it into
 a bug report. The portable export uses a separate settings schema and omits keys and the store flag.
 

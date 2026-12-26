@@ -242,7 +242,7 @@ func (k *Kairos) saveBefore(here *storage.Snapshot, archive map[string]string, b
 	// Two imports in the same second must not share a file.
 	for i := 1; ; i++ {
 		name := fmt.Sprintf("before-import-%s-%d%s", now.Format("2006-01-02-150405"), i, Extension)
-		f, err := os.OpenFile(k.BeforePath(name), os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+		f, err := privatefile.Create(k.BeforePath(name))
 		if os.IsExist(err) {
 			continue
 		}

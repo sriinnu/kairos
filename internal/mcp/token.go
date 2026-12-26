@@ -22,7 +22,7 @@ func localToken() (string, error) {
 		return "", err
 	}
 	path := filepath.Join(dir, "token")
-	f, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+	f, err := privatefile.Create(path)
 	if err == nil {
 		token := rand.Text()
 		_, writeErr := f.WriteString(token + "\n")

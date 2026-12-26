@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"fmt"
 	"os"
+	"path/filepath"
 
 	"github.com/kairos/internal/privatefile"
 )
@@ -11,6 +12,9 @@ import (
 // CopyTo writes a complete copy of the database to a new file, also while another
 // Kairos is using it.
 func (d *Database) CopyTo(path string) error {
+	if err := privatefile.CheckDirectory(filepath.Dir(path)); err != nil {
+		return err
+	}
 	if err := reserveDatabase(path); err != nil {
 		return err
 	}

@@ -113,6 +113,9 @@ func (s *Snapshot) Check() error {
 		return err
 	}
 	for _, r := range s.Sessions {
+		if err := work.CheckProject(r.Project); err != nil {
+			return err
+		}
 		if err := once("session", r.ID); err != nil {
 			return err
 		}

@@ -5,6 +5,8 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+
+	"github.com/kairos/internal/privatefile"
 )
 
 // The browser reopens these paths after installation. Check the directories
@@ -13,7 +15,7 @@ func checkInstallation(exe string) error {
 	if !filepath.IsAbs(exe) || filepath.Clean(exe) != exe {
 		return fmt.Errorf("expected an absolute program path")
 	}
-	if err := checkDirectories(filepath.Dir(exe)); err != nil {
+	if err := privatefile.CheckDirectory(filepath.Dir(exe)); err != nil {
 		return err
 	}
 	if err := checkProgramFile(exe); err != nil {
@@ -31,7 +33,7 @@ func checkInstallation(exe string) error {
 		if !info.IsDir() && !info.Mode().IsRegular() {
 			return fmt.Errorf("unexpected file or link %q", path)
 		}
-		return checkAccess(path, info, false)
+		return privatefile.CheckAccess(path, info, false)
 	}); err != nil {
 		return err
 	}
@@ -46,23 +48,5 @@ func checkProgramFile(path string) error {
 	if !info.Mode().IsRegular() {
 		return fmt.Errorf("expected a regular file at %q", path)
 	}
-	return checkAccess(path, info, false)
-}
-
-func checkDirectories(dir string) error {
-	for path := dir; ; path = filepath.Dir(path) {
-		info, err := os.Lstat(path)
-		if err != nil {
-			return err
-		}
-		if !info.IsDir() {
-			return fmt.Errorf("expected a directory without links at %q", path)
-		}
-		if err := checkAccess(path, info, path != dir); err != nil {
-			return err
-		}
-		if filepath.Dir(path) == path {
-			return nil
-		}
-	}
+	return privatefile.CheckAccess(path, info, false)
 }

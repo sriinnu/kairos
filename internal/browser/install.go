@@ -239,7 +239,7 @@ func writeJSON(path string, value interface{}) error {
 	if err != nil {
 		return err
 	}
-	if err := checkDirectories(filepath.Dir(path)); err != nil {
+	if err := privatefile.CheckDirectory(filepath.Dir(path)); err != nil {
 		return err
 	}
 	return privatefile.Write(path, string(data))

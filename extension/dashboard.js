@@ -1077,14 +1077,12 @@ function save(name, type, text) {
 $('export-menu').addEventListener('click', () => $('export-menu').hidePopover());
 $('save-markdown').addEventListener('click', () => save(data.report.fileName, 'text/markdown', data.report.markdown));
 $('save-csv').addEventListener('click', () => {
-  // A note that starts like a formula would be run by Excel.
-  const field = (value) => `"${String(value ?? '').replace(/^(?=[=+\-@\t\r])/, "'").replaceAll('"', '""')}"`;
   const lines = entryLines().filter((line) => !line.session || line.session.end).reverse().map((line) => [
     line.date, line.type, line.start, line.end,
     line.lunch, line.breaks, (line.seconds / 3600).toFixed(2), line.project, line.note]);
   const table = [['Date', 'Type', 'Start', 'End', 'Lunch (min)', 'Breaks (min)', 'Hours', 'Project', 'Note'], ...lines];
   // The mark at the start tells Excel that the file is UTF-8.
-  save(data.report.fileName.replace(/md$/, 'csv'), 'text/csv', `\uFEFF${table.map((line) => line.map(field).join(',')).join('\r\n')}\r\n`);
+  save(data.report.fileName.replace(/md$/, 'csv'), 'text/csv', `\uFEFF${table.map((line) => line.map(csvField).join(',')).join('\r\n')}\r\n`);
 });
 $('print').addEventListener('click', () => window.print());
 $('hand-in').addEventListener('click', () => {

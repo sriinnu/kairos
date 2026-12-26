@@ -28,7 +28,7 @@ and a command for everyone who prefers the terminal.
   <br>
   <img src="docs/images/popup.png" alt="The Kairos popup in three color palettes: today with the End work button, a week with vacation and a holiday, and the totals by project" width="760">
   <br>
-  <sub>Today, your days and your totals, in three of the six color palettes. All hours in these pictures are made up.</sub>
+  <sub>Today, your days and your totals, in three of the six color palettes. All screenshots use fictional projects, hours and time off.</sub>
 </div>
 
 ## What it does
@@ -55,10 +55,11 @@ and a command for everyone who prefers the terminal.
 - **Dashboard** with charts, a calendar, all entries and your usual patterns.
 - **Timesheet to hand in**, to print, save as PDF or open in Excel.
 - **Export** to Markdown, CSV, JSON or HTML, and **import** from a PDF timesheet.
+  Use text PDFs up to 10 MiB and 62 pages. Split dense or slow files into shorter periods.
 
 <div align="center">
   <br>
-  <img src="docs/images/calendar.png" alt="The calendar of a month, with a check mark on every day whose hours are done, a vacation day and Christmas Day" width="760">
+  <img src="docs/images/calendar.png" alt="The calendar of a month, with a check mark on every day that meets its target, a vacation day and Christmas Day" width="760">
 </div>
 
 ## Made for any country
@@ -137,7 +138,7 @@ Open **Move data** on the dashboard and save everything in one file: hours, leav
 projects, settings and colors. Open the same page on the other computer and choose the file. It
 works between Windows, Mac and Linux, shows you first what will change, and can be undone.
 
-The file isn't encrypted, so keep it to yourself. Kairos excludes API key settings. Keep secrets out of notes and other exported text.
+The file isn't encrypted, so keep it to yourself. Kairos excludes API key settings and the local MCP token. A transfer supports up to 50,000 assistant memories. Keep secrets out of notes and other exported text.
 
 ## In the terminal
 
@@ -166,7 +167,8 @@ Run `kairos config` to see the source without printing the key or contacting a p
 See [AI setup and key rotation](docs/ai.md#in-the-cloud).
 
 **Using an assistant plan.** Sign in to your assistant separately, run `kairos mcp start` and
-[connect the assistant to Kairos](docs/ai.md#connect-an-assistant). It can ask for your hours
+[configure the local bearer token](docs/ai.md#connect-an-assistant). Starting in 0.12.3, existing
+clients also need the token. Your assistant can ask for your hours
 through MCP. The `think` tool can also call your configured provider and incur API charges.
 
 - [Claude Code](https://code.claude.com/docs/en/legal-and-compliance) handles its own login and plan.

@@ -58,7 +58,7 @@ it has its own holidays. Add your own holidays in the browser extension.`,
 }
 
 func describeHoliday(h *storage.Holiday) string {
-	text := h.Name
+	text := terminalText(h.Name)
 	if h.Kind == work.HolidayOwn {
 		text += " (own)"
 	}

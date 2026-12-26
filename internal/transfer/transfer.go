@@ -168,6 +168,9 @@ func (k *Kairos) bring(file []byte, options Options, browser json.RawMessage, no
 			replaced.Preferences = movedPreferences(here, c.Hours)
 			next, changes = &replaced, Changes{Skipped: []Skipped{}}
 		}
+		if len(next.Memories) > maxMemories {
+			return nil, errTooManyMemories
+		}
 		result.Changes = changes
 		result.Now = totalsOf(next, k.db.Location())
 		return next, nil

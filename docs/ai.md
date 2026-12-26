@@ -122,28 +122,52 @@ Notes, projects and the kind of leave are not sent.
 
 ## Connect an assistant
 
-Kairos has a server for the [Model Context Protocol](https://modelcontextprotocol.io) (MCP).
+Kairos serves the [Model Context Protocol](https://modelcontextprotocol.io) (MCP) on this computer.
+**Upgrading from 0.12.2 or earlier?** Stop the previous server. Replace its URL-only registration with the
+authenticated entry below. Clients that cannot send a bearer header cannot use this HTTP server.
 
-```bash
-kairos mcp start             # keep it running, on port 8765 unless you add -p 9000
+1. In a terminal, run `kairos mcp start` and leave it running. The first start creates a random token
+   in `~/.kairos-mcp/token` for your OS account. Kairos reuses it across restarts. On macOS and Linux
+   the directory is owner-only and the file mode is `0600`. Keep it out of Git, logs and screenshots.
+2. In a second terminal, run `kairos mcp status` to check for the server’s authentication challenge.
+   Then run `kairos mcp register`. It prints a JSON template containing a variable reference.
+   For a different port, use the same `-p 9000` option on all three commands.
+3. For [Claude Code](https://code.claude.com/docs/en/mcp#environment-variable-expansion-in-mcp-json),
+   merge the `kairos` entry into the `mcpServers` object in your trusted project’s `.mcp.json`.
+   A complete example for a new file follows.
+
+```json
+{
+  "mcpServers": {
+    "kairos": {
+      "type": "http",
+      "url": "http://127.0.0.1:8765/mcp",
+      "headers": { "Authorization": "Bearer ${KAIROS_MCP_TOKEN}" }
+    }
+  }
+}
 ```
 
-In Claude Code:
+Start the client from that project. In Bash or zsh, the following command supplies the token to
+that client without putting its value in your command history.
 
 ```bash
-claude mcp add --transport http kairos http://localhost:8765/mcp
+KAIROS_MCP_TOKEN="$(<"$HOME/.kairos-mcp/token")" claude
 ```
 
-For other assistants, `kairos mcp register` prints the configuration. Use your assistant's official
-login separately, where its plan supports MCP. The assistant connects to Kairos. Kairos never reads or reuses
-another application's login files, cookies, OAuth tokens or subscription credentials.
+Other clients may use a different variable syntax. Configure their private bearer-token setting
+with the same value and keep the URL on loopback. Grant access only to trusted clients and projects.
+A client with the token can read your hours and use the tools below. Data it reads goes wherever
+the client runs. Sign in to your assistant separately. Kairos does not read its login credentials.
+
+If you see HTTP 401, check the header, variable expansion and port, then restart the client.
+To rotate a lost or exposed token, stop the server with Ctrl+C, remove only `~/.kairos-mcp/token`,
+restart the server, and relaunch your clients with the new token. Moving your hours to a different
+computer leaves this token behind.
 
 The MCP `think` tool can make a separate API request using the provider selected in Kairos.
 This may incur charges even when your assistant has a paid plan. Other MCP tools work without
 provider credentials. With no available provider, `think` returns a local fallback.
-
-Only programs on this computer can reach the server, because it has no login. What an assistant reads from it
-goes wherever that assistant runs.
 
 | Tool | What the assistant gets |
 |---|---|

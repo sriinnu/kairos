@@ -84,7 +84,7 @@ Lengths are hours such as 150.5, 150,5 or 7:42, or days and weeks such as 25d an
 			}
 		}
 		if a.Type == work.LeaveTimeOff && (changed("yearly") || changed("accrual") || changed("carry-max") || changed("year-start") || changed("earned")) {
-			return fmt.Errorf("%s is your overtime balance, so it only has --left and --on", a.Name)
+			return fmt.Errorf("%s is your overtime balance, so it only has --left and --on", terminalText(a.Name))
 		}
 		if changed("yearly") {
 			yearly, err := length("yearly")
@@ -256,7 +256,7 @@ func describeAccount(s tracker.AccountState) string {
 	if s.Type == work.LeaveTimeOff {
 		parts = append(parts, "this is your overtime balance")
 	}
-	return s.Name + ": " + strings.Join(parts, " | ")
+	return terminalText(s.Name + ": " + strings.Join(parts, " | "))
 }
 
 func describeRules(a tracker.Account) string {

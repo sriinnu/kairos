@@ -30,7 +30,7 @@ same moment. Lunch is still taken off only once.`,
 		if session, err = trackerService.GetActiveSession(); err != nil {
 			return err
 		}
-		fmt.Printf("Working on %s since %s\n", session.Project, session.StartTime.Format("15:04"))
+		fmt.Printf("Working on %s since %s\n", terminalText(session.Project), session.StartTime.Format("15:04"))
 		return nil
 	},
 }
@@ -59,7 +59,7 @@ var projectsCmd = &cobra.Command{
 		}
 		fmt.Println(month.Format("January 2006"))
 		for _, p := range projects {
-			fmt.Printf("  %7s  %s\n", report.Hours(p.Worked), p.Label)
+			fmt.Printf("  %7s  %s\n", report.Hours(p.Worked), terminalText(p.Label))
 		}
 		return nil
 	},

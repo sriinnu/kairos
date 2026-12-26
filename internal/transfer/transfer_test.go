@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -433,5 +434,39 @@ func TestExportExcludesConfiguredAndEnvironmentKeys(t *testing.T) {
 		if strings.Contains(string(dest.export()), fake) {
 			t.Fatal("imported credential re-exported")
 		}
+	}
+}
+
+func TestTransferMemoryMerge(t *testing.T) {
+	old, recent := "2026-01-01T10:00:00Z", "2026-01-02T10:00:00Z"
+	here := &storage.Snapshot{Memories: []storage.MemoryRow{
+		{Key: "alpha", Value: "keep", UpdatedAt: recent}, {Key: "beta", Value: "old", UpdatedAt: old},
+	}}
+	file := &storage.Snapshot{Memories: []storage.MemoryRow{
+		{Key: "beta", Value: "replace", UpdatedAt: recent}, {Key: "alpha", Value: "ignore", UpdatedAt: old},
+	}}
+	for i := 2; i < maxMemories; i++ {
+		file.Memories = append(file.Memories, storage.MemoryRow{Key: strconv.Itoa(i)})
+	}
+	next, _ := merge(here, file, false, now, time.UTC)
+	if len(next.Memories) != maxMemories || next.Memories[0].Value != "keep" || next.Memories[1].Value != "replace" || here.Memories[1].Value != "old" {
+		t.Fatal("merge lost changes or mutated the preview source")
+	}
+	for i := 2; i < maxMemories; i++ {
+		if next.Memories[i].Key != strconv.Itoa(i) {
+			t.Fatalf("memory out of order at %d", i)
+		}
+	}
+	again, _ := merge(next, file, false, now, time.UTC)
+	if !reflect.DeepEqual(next.Memories, again.Memories) {
+		t.Fatal("second merge changed memories")
+	}
+	c := &Contents{Hours: file}
+	file.Memories = append(file.Memories, storage.MemoryRow{Key: "over"})
+	if !errors.Is(c.check(), errTooManyMemories) {
+		t.Fatal("import exceeded limit")
+	}
+	if _, err := c.encode(); !errors.Is(err, errTooManyMemories) {
+		t.Fatal("export exceeded limit")
 	}
 }

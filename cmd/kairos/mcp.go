@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/kairos/internal/mcp"
+	"github.com/kairos/internal/mcp/core"
 	"github.com/spf13/cobra"
 )
 
@@ -44,8 +45,9 @@ var mcpStartCmd = &cobra.Command{
 	Long: `Start the Kairos MCP server.
 The server will run until interrupted (Ctrl+C).
 
-AI assistants on this computer can connect to: http://localhost:8765/mcp
-Other computers can't, because there is no login.
+AI assistants on this computer can connect to: http://127.0.0.1:8765/mcp
+Requests require the local bearer token in ~/.kairos-mcp/token.
+Run kairos mcp register for a client configuration template.
 `,
 	RunE: func(cmd *cobra.Command, args []string) error {
 		if mcpPort == 0 {
@@ -54,8 +56,8 @@ Other computers can't, because there is no login.
 
 		fmt.Printf("Kairos MCP Server v1.0\n")
 		fmt.Printf("========================\n")
-		fmt.Printf("Address: http://localhost:%d/mcp (only from this computer)\n", mcpPort)
-		fmt.Printf("Press Ctrl+C to stop\n\n")
+		fmt.Printf("Address: http://127.0.0.1:%d/mcp (only from this computer)\n", mcpPort)
+		fmt.Println("Client token file: ~/.kairos-mcp/token. Press Ctrl+C to stop.")
 
 		return mcp.RunServer(db, trackerService, aiService, mcpPort)
 	},
@@ -152,7 +154,8 @@ var mcpRegisterCmd = &cobra.Command{
 	Use:   "register",
 	Short: "Print MCP configuration for AI clients",
 	Long: `Print the MCP server configuration in JSON format.
-Use this output to configure AI assistants like Claude or Cursor.
+The template uses KAIROS_MCP_TOKEN. Set it in your client environment from
+~/.kairos-mcp/token after starting the server.
 `,
 	RunE: func(cmd *cobra.Command, args []string) error {
 		port := mcpPort
@@ -163,8 +166,9 @@ Use this output to configure AI assistants like Claude or Cursor.
 		config := map[string]interface{}{
 			"mcpServers": map[string]interface{}{
 				"kairos": map[string]interface{}{
-					"type": "http",
-					"url":  fmt.Sprintf("http://localhost:%d/mcp", port),
+					"type":    "http",
+					"headers": map[string]string{"Authorization": "Bearer ${KAIROS_MCP_TOKEN}"},
+					"url":     fmt.Sprintf("http://127.0.0.1:%d/mcp", port),
 				},
 			},
 		}
@@ -186,28 +190,29 @@ var mcpStatusCmd = &cobra.Command{
 			port = 8765
 		}
 
-		// Try to hit the health endpoint
+		// A different process may own this port. Probe for the challenge without sending a secret.
 		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 		defer cancel()
 
 		req, err := http.NewRequestWithContext(ctx, "GET",
-			fmt.Sprintf("http://localhost:%d/health", port), nil)
+			fmt.Sprintf("http://127.0.0.1:%d/health", port), nil)
 		if err != nil {
 			fmt.Printf("MCP Server: Not running (port %d)\n", port)
 			return nil
 		}
 
-		resp, err := http.DefaultClient.Do(req)
+		client := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+		resp, err := client.Do(req)
 		if err != nil {
 			fmt.Printf("MCP Server: Not running (port %d)\n", port)
 			return nil
 		}
 		defer resp.Body.Close()
 
-		if resp.StatusCode == 200 {
+		if resp.StatusCode == http.StatusUnauthorized && resp.Header.Get("WWW-Authenticate") == core.BearerChallenge {
 			fmt.Printf("MCP Server: Running on port %d\n", port)
 		} else {
-			fmt.Printf("MCP Server: Error (status %d)\n", resp.StatusCode)
+			return fmt.Errorf("unexpected MCP response on port %d (HTTP %d)", port, resp.StatusCode)
 		}
 		return nil
 	},
@@ -221,6 +226,7 @@ func init() {
 	mcpCmd.AddCommand(mcpStatusCmd)
 
 	mcpStartCmd.Flags().IntVarP(&mcpPort, "port", "p", 8765, "Port for MCP server")
+	mcpStatusCmd.Flags().IntVarP(&mcpPort, "port", "p", 8765, "Port for MCP server")
 	mcpRegisterCmd.Flags().IntVarP(&mcpPort, "port", "p", 8765, "Port for MCP server")
 
 	rootCmd.AddCommand(mcpCmd)

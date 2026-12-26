@@ -8,6 +8,7 @@ package core
 
 import (
 	"context"
+	"crypto/subtle"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -23,11 +24,12 @@ import (
 )
 
 const (
-	modernVersion  = "2026-07-28"
-	newestLegacy   = "2025-11-25"
-	serverName     = "kairos-mcp"
-	serverVersion  = "1.1.0"
-	maxRequestSize = 1 << 20
+	BearerChallenge = `Bearer realm="Kairos"`
+	modernVersion   = "2026-07-28"
+	newestLegacy    = "2025-11-25"
+	serverName      = "kairos-mcp"
+	serverVersion   = "1.1.0"
+	maxRequestSize  = 1 << 20
 
 	// toolsTTL is how long a client may keep the list of tools, which never
 	// changes while the server runs.
@@ -124,9 +126,11 @@ func (s *Server) AddHandler(name, description string, parameters map[string]inte
 	s.Hooks[name] = append(s.Hooks[name], handler)
 }
 
-// Start runs the server until ctx is done. It can only be reached from this
-// computer, because it has no login.
-func (s *Server) Start(ctx context.Context) error {
+// Start serves authenticated requests on loopback until ctx is done.
+func (s *Server) Start(ctx context.Context, token string) error {
+	if token == "" {
+		return errors.New("MCP requires a bearer token")
+	}
 	s.mu.Lock()
 	if s.running {
 		s.mu.Unlock()
@@ -138,7 +142,7 @@ func (s *Server) Start(ctx context.Context) error {
 		return fmt.Errorf("can't start the MCP server: %w", err)
 	}
 	s.running = true
-	s.httpServer = &http.Server{Handler: s.handler(), ReadHeaderTimeout: 10 * time.Second}
+	s.httpServer = &http.Server{Handler: s.handler(token), ReadHeaderTimeout: 10 * time.Second}
 	s.mu.Unlock()
 
 	failed := make(chan error, len(listeners))
@@ -190,17 +194,17 @@ func (s *Server) Stop() error {
 	return s.httpServer.Shutdown(ctx)
 }
 
-func (s *Server) handler() http.Handler {
+func (s *Server) handler(token string) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/mcp", s.handleMCP)
 	mux.HandleFunc("/health", s.healthHandler)
-	return localOnly(mux)
+	return localOnly(mux, token)
 }
 
 // localOnly refuses requests that a website sends through the person's browser.
 // Such a page has its own address as the origin, or as the host if it makes its
 // name point to this computer.
-func localOnly(next http.Handler) http.Handler {
+func localOnly(next http.Handler, token string) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if !isLocal("http://" + r.Host) {
 			http.Error(w, "only for programs on this computer", http.StatusForbidden)
@@ -211,6 +215,12 @@ func localOnly(next http.Handler) http.Handler {
 				http.Error(w, "not for websites", http.StatusForbidden)
 				return
 			}
+		}
+		headers := r.Header.Values("Authorization")
+		if token == "" || len(headers) != 1 || subtle.ConstantTimeCompare([]byte(headers[0]), []byte("Bearer "+token)) != 1 {
+			w.Header().Set("WWW-Authenticate", BearerChallenge)
+			http.Error(w, "Kairos MCP token required", http.StatusUnauthorized)
+			return
 		}
 		next.ServeHTTP(w, r)
 	})

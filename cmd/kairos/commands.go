@@ -82,7 +82,7 @@ var clockinCmd = &cobra.Command{
 
 		fmt.Printf("Clocked in at %s\n", session.StartTime.Format("15:04"))
 		if note != "" {
-			fmt.Printf("Note: %s\n", note)
+			fmt.Printf("Note: %s\n", terminalText(note))
 		}
 		return nil
 	},
@@ -359,7 +359,21 @@ var deleteCmd = &cobra.Command{
 }
 
 // shortID is the part of an ID that is shown, and enough to find it again.
-func shortID(id string) string { return id[:min(8, len(id))] }
+func shortID(id string) string { return terminalText(id[:min(8, len(id))]) }
+
+// Keep each saved field on one terminal line without changing the stored text.
+func terminalText(text string) string {
+	var out strings.Builder
+	for _, r := range text {
+		if unicode.IsControl(r) || unicode.Is(unicode.Bidi_Control, r) || r == '\u2028' || r == '\u2029' {
+			quoted := strconv.QuoteRuneToASCII(r)
+			out.WriteString(quoted[1 : len(quoted)-1])
+		} else {
+			out.WriteRune(r)
+		}
+	}
+	return out.String()
+}
 
 func describeSession(s storage.WorkSession) string {
 	text := fmt.Sprintf("%s  %s", shortID(s.ID), s.StartTime.Format("Mon 2 Jan 2006 15:04"))
@@ -369,7 +383,7 @@ func describeSession(s storage.WorkSession) string {
 		hours := s.EndTime.Sub(s.StartTime).Hours() - float64(s.BreakMinutes)/60
 		text += fmt.Sprintf("-%s  %.2fh, %dmin break", s.EndTime.Format("15:04"), hours, s.BreakMinutes)
 	}
-	if label := s.Label(); label != "" {
+	if label := terminalText(s.Label()); label != "" {
 		text += "  " + label
 	}
 	return text
@@ -399,7 +413,7 @@ var sessionsCmd = &cobra.Command{
 				duration = fmt.Sprintf("%.1fh", d)
 			}
 			note := ""
-			if label := s.Label(); label != "" {
+			if label := terminalText(s.Label()); label != "" {
 				note = " - " + label
 			}
 			status := ""

@@ -241,5 +241,9 @@ func RunServer(db *storage.Database, tr *tracker.Tracker, aiSvc *ai.AIService, p
 	}()
 
 	server := NewServer(db, tr, aiSvc, port)
-	return server.Start(ctx)
+	token, err := localToken()
+	if err != nil {
+		return fmt.Errorf("MCP authentication: %w", err)
+	}
+	return server.Start(ctx, token)
 }

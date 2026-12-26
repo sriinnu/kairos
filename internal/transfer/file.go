@@ -21,7 +21,8 @@ const (
 	kind = "everything"
 	// format goes up when an older Kairos would lose something from the file or
 	// read it wrong.
-	format = 2 // 2: times of leave
+	format      = 2 // 2: times of leave
+	maxMemories = 50_000
 )
 
 // envelope is the file. It is JSON, so that the hours can be read without Kairos
@@ -53,12 +54,17 @@ func checksum(data []byte) string {
 }
 
 func (c *Contents) encode() ([]byte, error) {
+	if len(c.Hours.Memories) > maxMemories {
+		return nil, errTooManyMemories
+	}
 	data, err := json.Marshal(c)
 	if err != nil {
 		return nil, err
 	}
 	return json.Marshal(envelope{Kairos: kind, Format: format, Created: c.Created, Checksum: checksum(data), Data: data})
 }
+
+var errTooManyMemories = fmt.Errorf("a transfer can contain at most %d assistant memories", maxMemories)
 
 var errDamaged = errors.New("this file is damaged or not complete, so nothing was changed. Copy it again from the other computer")
 
@@ -96,6 +102,9 @@ func Read(file []byte) (*Contents, error) {
 }
 
 func (c *Contents) check() error {
+	if len(c.Hours.Memories) > maxMemories {
+		return errTooManyMemories
+	}
 	for name := range c.Archive {
 		if !archiveName.MatchString(name) {
 			return fmt.Errorf("unknown archive %q", name)

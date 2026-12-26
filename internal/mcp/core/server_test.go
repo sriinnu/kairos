@@ -32,7 +32,8 @@ func post(t *testing.T, s *Server, body string, headers ...string) (int, map[str
 		r.Header.Set(headers[i], headers[i+1])
 	}
 	w := httptest.NewRecorder()
-	s.handler().ServeHTTP(w, r)
+	r.Header.Set("Authorization", "Bearer local-test")
+	s.handler("local-test").ServeHTTP(w, r)
 	var reply map[string]interface{}
 	if w.Body.Len() > 0 && strings.HasPrefix(w.Header().Get("Content-Type"), "application/json") {
 		if err := json.Unmarshal(w.Body.Bytes(), &reply); err != nil {
@@ -164,7 +165,8 @@ func TestOnlyThisComputer(t *testing.T) {
 			r.Header.Set("Origin", c.origin)
 		}
 		w := httptest.NewRecorder()
-		s.handler().ServeHTTP(w, r)
+		r.Header.Set("Authorization", "Bearer local-test")
+		s.handler("local-test").ServeHTTP(w, r)
 		if w.Code != c.want {
 			t.Errorf("host %q, origin %q: %d, want %d", c.host, c.origin, w.Code, c.want)
 		}
@@ -184,7 +186,27 @@ func TestOnlyThisComputer(t *testing.T) {
 	s.Port = listeners[0].Addr().(*net.TCPAddr).Port
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 	defer cancel()
-	if err := s.Start(ctx); err == nil {
+	if err := s.Start(ctx, "local-test"); err == nil {
 		t.Error("started on a port in use")
+	}
+}
+
+func TestMCPRequiresOneLocalToken(t *testing.T) {
+	s := newTestServer()
+	if err := s.Start(context.Background(), ""); err == nil {
+		t.Fatal("started without a token")
+	}
+	for _, path := range []string{"/mcp", "/health"} {
+		for _, headers := range [][]string{nil, {"Bearer wrong"}, {"Basic local-test"}, {"Bearer local-test", "Bearer local-test"}} {
+			r := httptest.NewRequest(http.MethodPost, "http://127.0.0.1"+path, nil)
+			for _, h := range headers {
+				r.Header.Add("Authorization", h)
+			}
+			w := httptest.NewRecorder()
+			s.handler("local-test").ServeHTTP(w, r)
+			if w.Code != http.StatusUnauthorized || w.Header().Get("WWW-Authenticate") != BearerChallenge || strings.Contains(w.Body.String(), "local-test") {
+				t.Fatalf("%s returned %d for %v", path, w.Code, headers)
+			}
+		}
 	}
 }

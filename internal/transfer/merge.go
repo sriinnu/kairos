@@ -75,7 +75,7 @@ func merge(here, file *storage.Snapshot, settings bool, now time.Time, loc *time
 	}
 
 	next.Memories = slices.Clone(here.Memories)
-	byKey := make(map[string]int, len(here.Memories)+len(file.Memories))
+	byKey := make(map[string]int)
 	for i, m := range here.Memories {
 		byKey[m.Key] = i
 	}

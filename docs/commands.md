@@ -165,6 +165,10 @@ In CSV, Kairos prefixes formula-like text with an apostrophe so a spreadsheet tr
 The apostrophe can be visible in a text editor. Your original notes and project names stay
 unchanged. Use JSON for an exact copy of those strings.
 
+HTML and Markdown reports display saved names and notes as text. Use a plain text
+viewer for old or imported Markdown. Third-party viewers can load remote images
+or open links in older files.
+
 **Archive.** `archive auto` writes every past month to a Markdown file in `.kairos/history`, and
 `archive month 2026-11` one month. `archive list` and `archive show 2026-11` read them again. `--clean` asks first. With it,
 the entries of that month are then removed from the database, after a copy of everything is saved.
@@ -204,6 +208,13 @@ with 150,000 across all lists including breaks. Each text field or archived mont
 hold up to 1 MiB. A transfer supports 1,200 archived months and 256 preferences of
 up to 64 KiB each. JSON objects can have up to 50,000 fields, nested up to 64 levels.
 The combined data must also fit so Kairos can save a copy for undo.
+
+Keep custom leave accounts with their entries. Archived months containing HTML tags
+or Markdown link syntax can block import. Keep your original backup, inspect the
+named month as plain text on the source computer and remove the markup in a copy
+before exporting again. Model and leave account names must be single-line text
+without control characters. Unsupported timesheet display choices fall back to
+the local defaults. You can change them again on the timesheet page.
 
 If a transfer is rejected, the original stays on the source computer. Correct invalid
 settings there and export again. For larger histories, keep a backup and use date ranges

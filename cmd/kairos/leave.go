@@ -92,7 +92,7 @@ func recordLeave(cmd *cobra.Command, leaveType work.LeaveType, args []string) er
 	if len(entries) > 1 {
 		when = fmt.Sprintf("%s - %s, %d work days", first.Date.Format("Mon, Jan 2 2006"), last.Date.Format("Mon, Jan 2 2006"), len(entries))
 	}
-	fmt.Printf("%s recorded: %s (%.2fh)\n", leaveType.Label(), when, total)
+	fmt.Printf("%s recorded: %s (%.2fh)\n", terminalText(leaveType.Label()), when, total)
 	return printLeft(leaveType)
 }
 

@@ -1,6 +1,7 @@
 package config
 
 import (
+	"errors"
 	"math"
 	"strconv"
 	"strings"
@@ -40,6 +41,11 @@ func (c *Config) Settings() Settings {
 
 // Check reports a setting that Kairos couldn't work with.
 func (s Settings) Check() error {
+	for _, model := range []string{s.OllamaModel, s.OpenAIModel, s.ClaudeModel, s.GeminiModel} {
+		if strings.IndexFunc(model, work.IsDisplayControl) >= 0 {
+			return errors.New("model names can't contain control characters")
+		}
+	}
 	for _, t := range s.LeaveTowardGoal {
 		if _, err := work.ParseLeaveType(string(t)); err != nil {
 			return err

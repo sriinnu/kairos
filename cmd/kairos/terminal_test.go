@@ -87,3 +87,33 @@ func TestImportedArchiveTerminalOutput(t *testing.T) {
 		t.Fatalf("export did not preserve the original Markdown: %v", err)
 	}
 }
+
+func TestAIResponseTreatsProviderTextAsData(t *testing.T) {
+	var out bytes.Buffer
+	cmd := &cobra.Command{}
+	cmd.SetOut(&out)
+	const text = "డెమో 🪴\n\t\r\x1b\u009b\u202e\u2069\u2028\u2029"
+	if err := printAIResponse(cmd, text); err != nil {
+		t.Fatal(err)
+	}
+	if want := "డెమో 🪴\\n\\t\\r\\x1b\\u009b\\u202e\\u2069\\u2028\\u2029\n"; out.String() != want {
+		t.Errorf("provider answer was %q", out.String())
+	}
+}
+
+func TestConfigEscapesPreviouslyStoredModel(t *testing.T) {
+	isolatedCLI(t)
+	if err := rootCmd.PersistentPreRunE(statusCmd, nil); err != nil {
+		t.Fatal(err)
+	}
+	cfg.OllamaModel = "model\n\u202e"
+	var out bytes.Buffer
+	cmd := &cobra.Command{}
+	cmd.SetOut(&out)
+	if err := configCmd.RunE(cmd, nil); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out.String(), "model\\n\\u202e") {
+		t.Errorf("unexpected config text %q", out.String())
+	}
+}

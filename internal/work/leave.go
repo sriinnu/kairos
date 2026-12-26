@@ -8,6 +8,11 @@ import (
 	"unicode"
 )
 
+// IsDisplayControl identifies characters that can change terminal layout or direction.
+func IsDisplayControl(r rune) bool {
+	return unicode.IsControl(r) || unicode.Is(unicode.Bidi_Control, r) || r == '\u2028' || r == '\u2029'
+}
+
 // LeaveType is a kind of absence from work.
 type LeaveType string
 

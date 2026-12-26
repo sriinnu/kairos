@@ -118,7 +118,10 @@ exposure.
 the provider you chose. Depending on the request, that provider can receive your
 question, your hours for each day of this week, today and the month, when you started, your plan, the hours of
 leave, and with `analyze` the totals of the last three archived months.
-Notes, projects and the kind of leave are not sent.
+Kairos uses the month from each archive filename and reads a single numeric total
+from the first 4 KiB. It skips missing or invalid totals and excludes free-form
+headings, notes, projects and leave names. The CLI shows control characters in
+model answers as visible escape sequences.
 
 ## Connect an assistant
 

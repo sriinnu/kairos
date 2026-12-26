@@ -144,7 +144,7 @@ var accountsRemoveCmd = &cobra.Command{
 		if trackerService.Account(leaveType) == nil {
 			return fmt.Errorf("there is no such account")
 		}
-		name := leaveType.Label()
+		name := terminalText(leaveType.Label())
 		fmt.Printf("This removes the account %s with its rules. Leave that you recorded stays.\n", name)
 		if !confirmed(cmd, "Remove it?") {
 			return nil

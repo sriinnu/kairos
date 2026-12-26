@@ -1,9 +1,12 @@
 package ai
 
 import (
+	"bufio"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
@@ -302,71 +305,56 @@ func (dq *DataQuerier) BuildDataContext() (string, error) {
 		sb.WriteString("\n")
 	}
 
-	// Include historical context if available
 	if dq.historyPath != "" {
-		history := dq.getHistorySummary(3)
-		if history != "" {
-			sb.WriteString("\n")
-			sb.WriteString(history)
-		}
+		dq.appendHistory(&sb)
 	}
-
 	return sb.String(), nil
 }
 
-// getHistorySummary reads archived months and returns a summary
-func (dq *DataQuerier) getHistorySummary(monthsBack int) string {
-	if dq.historyPath == "" {
-		return ""
-	}
-
+// Only use the month from the filename and one numeric total. Neither the
+// heading nor any other free-form archive text belongs in an AI request.
+func (dq *DataQuerier) appendHistory(sb *strings.Builder) {
 	entries, err := os.ReadDir(dq.historyPath)
 	if err != nil {
-		return ""
+		return
 	}
-
-	var archives []string
-	for _, e := range entries {
-		if !e.IsDir() && strings.HasSuffix(e.Name(), ".md") {
-			archives = append(archives, e.Name())
-		}
-	}
-
-	if len(archives) == 0 {
-		return ""
-	}
-
-	// Get last N archives
-	start := len(archives) - monthsBack
-	if start < 0 {
-		start = 0
-	}
-
-	var sb strings.Builder
-	sb.WriteString("HISTORICAL DATA (archived months):\n")
-
-	for _, archive := range archives[start:] {
-		content, err := os.ReadFile(filepath.Join(dq.historyPath, archive))
-		if err != nil {
+	const maxContextBytes = 8192
+	months := 0
+	for i := len(entries) - 1; i >= 0 && months < 3; i-- {
+		entry := entries[i]
+		month, err := time.Parse("2006-01.md", entry.Name())
+		if err != nil || !entry.Type().IsRegular() {
 			continue
 		}
+		months++
+		total, ok := archiveTotal(filepath.Join(dq.historyPath, entry.Name()))
+		if !ok {
+			continue
+		}
+		line := fmt.Sprintf("\n- %s: %.2f hours", month.Format("January 2006"), total)
+		if sb.Len()+len(line) > maxContextBytes {
+			break
+		}
+		sb.WriteString(line)
+	}
+}
 
-		// Extract summary from markdown
-		lines := strings.Split(string(content), "\n")
-		for _, line := range lines {
-			if strings.HasPrefix(line, "# ") {
-				sb.WriteString(fmt.Sprintf("- %s: ", strings.TrimPrefix(line, "# ")))
-			}
-			if strings.HasPrefix(line, "| Total Hours |") {
-				parts := strings.Split(line, "|")
-				if len(parts) >= 3 {
-					sb.WriteString(fmt.Sprintf("%s hours\n", strings.TrimSpace(parts[2])))
-				}
-			}
+func archiveTotal(path string) (float64, bool) {
+	f, err := os.Open(path)
+	if err != nil {
+		return 0, false
+	}
+	defer f.Close()
+	// The generated summary comes before the session table.
+	lines := bufio.NewScanner(io.LimitReader(f, 4096))
+	for lines.Scan() {
+		if text, ok := strings.CutPrefix(lines.Text(), "| Total Hours |"); ok {
+			value, _, closed := strings.Cut(text, "|")
+			hours, err := strconv.ParseFloat(strings.TrimSpace(value), 64)
+			return hours, closed && err == nil && hours >= 0 && hours <= 31*24
 		}
 	}
-
-	return sb.String()
+	return 0, false
 }
 
 // GetTodayHours returns hours worked today (for offline fallback)

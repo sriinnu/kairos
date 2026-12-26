@@ -18,8 +18,10 @@ import (
 )
 
 var (
-	archiveName = regexp.MustCompile(`^\d{4}-\d\d\.md$`)
-	beforeName  = regexp.MustCompile(`^before-import-[\d-]+\.kairos$`)
+	// Historical Markdown has no structured source to rebuild on import.
+	archiveMarkup = regexp.MustCompile(`\][\t ]*[(:]|<[a-zA-Z/!?][^>]*>`)
+	archiveName   = regexp.MustCompile(`^\d{4}-\d\d\.md$`)
+	beforeName    = regexp.MustCompile(`^before-import-[\d-]+\.kairos$`)
 )
 
 // Kairos is all the data on this computer.

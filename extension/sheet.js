@@ -2,10 +2,8 @@
 // preview is the page that gets printed. Kairos has the hours; see sheet-rows.js.
 
 const $ = (id) => document.getElementById(id);
-const PAPERS = { a4: ['210mm', '297mm'], letter: ['8.5in', '11in'] };
 // The room around a day, from airy to tight. The first with which all fits on one page is taken.
 const ROW_SPACE = [1.05, 0.9, 0.75, 0.6, 0.45, 0.3];
-const TICKS = ['signatures', 'overtime', 'kinds', 'notes', 'entries', 'projects'];
 
 const place = { unit: 'month', date: '' };
 let data; // Kairos's answer for the period
@@ -348,7 +346,7 @@ let weekday = 1; // the first day of the week
   weekday = reply.status.format.firstDay;
   const country = await ask({ action: 'holidays', date: place.date });
   if (!country) return;
-  choices = { ...choices, ...usualIn(country.holidays.country), ...saved };
+  choices = { ...choices, ...usualIn(country.holidays.country), ...sheetOptions(saved) };
   $('date-style').replaceChildren(...Object.keys(DATES).map((style) => new Option(writeDate(`${place.date.slice(0, 4)}-12-31`, style), style)));
   await load();
 })().catch((error) => { $('error').textContent = error.message; });

@@ -180,3 +180,47 @@ func TestTransferLeaveTypes(t *testing.T) {
 		}
 	}
 }
+
+func TestUntrustedDisplayFieldsAndArchiveMarkup(t *testing.T) {
+	source, dest := newComputer(t), newComputer(t)
+	source.work(4, "08:00", "10:00")
+	dest.work(5, "08:00", "11:00")
+	before := dest.snapshot()
+	c, err := Read(source.export())
+	source.must(err)
+	reject := func(name string) {
+		t.Helper()
+		file, err := c.encode()
+		source.must(err)
+		if _, err := dest.Preview(file, now); err == nil {
+			t.Errorf("preview accepted %s", name)
+		}
+		if _, err := dest.Import(file, Options{Mode: Replace}, nil, now); err == nil {
+			t.Fatalf("import accepted %s", name)
+		}
+	}
+	for _, model := range []*string{&c.Settings.OllamaModel, &c.Settings.OpenAIModel, &c.Settings.ClaudeModel, &c.Settings.GeminiModel} {
+		*model = "model\n\u202e"
+		reject("model with controls")
+		*model = "మోడల్"
+	}
+	for _, name := range []string{"a\nb", "a\rb", "a\x1b", "a\u009b", "a\u2028", "a\u2029", "a\u2069"} {
+		data, err := json.Marshal([]tracker.Account{{Type: work.LeaveVacation, Name: name}})
+		source.must(err)
+		c.Hours.Preferences = map[string]json.RawMessage{accountsPreference: data}
+		reject("leave name with controls")
+	}
+	c.Hours.Preferences = nil
+	for _, text := range []string{"[read](example)", "![icon](example)", "[x]: example", "<b>title</b>"} {
+		c.Archive = map[string]string{"2026-01.md": text}
+		reject("active archive markup")
+	}
+	if !reflect.DeepEqual(before, dest.snapshot()) || dest.saved != nil {
+		t.Fatal("failed validation modified destination")
+	}
+	c.Archive = map[string]string{"2026-01.md": "# జనవరి\n| &#91;notes&#93; | A &amp; B |\n"}
+	file, err := c.encode()
+	source.must(err)
+	_, err = dest.Preview(file, now)
+	dest.must(err)
+}

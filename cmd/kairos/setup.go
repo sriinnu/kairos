@@ -83,7 +83,7 @@ func askSetup(in io.Reader, out io.Writer, current *config.Config, choice *setup
 	reader := bufio.NewReader(in)
 	ask := func(question, now string, check func(string) error) (string, error) {
 		for {
-			fmt.Fprintf(out, "%s [%s]: ", question, now)
+			fmt.Fprintf(out, "%s [%s]: ", question, terminalText(now))
 			line, err := reader.ReadString('\n')
 			answer := strings.TrimSpace(line)
 			if err != nil && (err != io.EOF || answer == "") {

@@ -1,0 +1,44 @@
+package browser
+
+import (
+	"os"
+	"strings"
+	"syscall"
+	"testing"
+
+	"golang.org/x/sys/windows"
+)
+
+func TestRegistrationWindowsPermissions(t *testing.T) {
+	user, err := windows.StringToSid("S-1-5-21-1-2-3-1001")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		acl string
+		ok  bool
+	}{
+		{"(A;;FA;;;SY)(A;;FA;;;BA)(A;;FR;;;BU)", true},
+		{"(A;;FW;;;BU)", false},
+		{"(A;;FA;;;WD)", false},
+		{"(A;;SD;;;AU)", false},
+		{"(A;;DC;;;BU)", false},
+	} {
+		sd, err := windows.SecurityDescriptorFromString("O:" + user.String() + "D:" + tc.acl)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := checkWindowsAccess("test", sd, user, false); (err == nil) != tc.ok {
+			t.Errorf("ACL %q, got %v", tc.acl, err)
+		}
+	}
+	if err := checkAccess("test", reparseInfo{}, false); err == nil || !strings.Contains(err.Error(), "reparse point") {
+		t.Error("did not reject reparse point before checking permissions")
+	}
+}
+
+type reparseInfo struct{ os.FileInfo }
+
+func (reparseInfo) Sys() any {
+	return &syscall.Win32FileAttributeData{FileAttributes: windows.FILE_ATTRIBUTE_REPARSE_POINT}
+}

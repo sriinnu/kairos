@@ -56,9 +56,26 @@ async function run(button, step) {
 
 // What the browser keeps itself
 
+function portableSettings({ reminders, timesheetCodes, lunch, sheet }) {
+  const clean = {};
+  const record = (value) => value && typeof value === 'object' && !Array.isArray(value);
+  if (record(sheet)) clean.sheet = sheetOptions(sheet);
+  if (record(reminders)) {
+    const keys = ['leave', 'start', 'end', 'limit', 'away'];
+    clean.reminders = Object.fromEntries(keys.filter((key) => typeof reminders[key] === 'boolean').map((key) => [key, reminders[key]]));
+  }
+  if (record(timesheetCodes)) {
+    clean.timesheetCodes = Object.fromEntries(Object.entries(timesheetCodes).filter(([, kind]) => typeof kind === 'string'));
+  }
+  if (record(lunch) && typeof lunch.id === 'string' && Number.isInteger(lunch.minutes) && lunch.minutes >= 0 && lunch.minutes <= 1440) {
+    clean.lunch = { id: lunch.id, minutes: lunch.minutes };
+  }
+  return clean;
+}
+
 async function browserData() {
-  const { reminders, timesheetCodes, lunch, sheet } = await chrome.storage.local.get(['reminders', 'timesheetCodes', 'lunch', 'sheet']);
-  return { theme: localStorage.theme, palette: localStorage.palette, panel: localStorage.panel, reminders, timesheetCodes, lunch, sheet };
+  const saved = await chrome.storage.local.get(['reminders', 'timesheetCodes', 'lunch', 'sheet']);
+  return { theme: localStorage.theme, palette: localStorage.palette, panel: localStorage.panel, ...portableSettings(saved) };
 }
 
 async function keepBrowserData(data) {
@@ -71,8 +88,9 @@ async function keepBrowserData(data) {
   keep('palette', PALETTES);
   keep('panel', ['light', 'dark']);
   applyTheme();
+  const clean = portableSettings(data);
   for (const name of ['reminders', 'timesheetCodes', 'lunch', 'sheet']) {
-    if (data[name] && typeof data[name] === 'object') await chrome.storage.local.set({ [name]: data[name] });
+    if (clean[name]) await chrome.storage.local.set({ [name]: clean[name] });
     else await chrome.storage.local.remove(name);
   }
 }

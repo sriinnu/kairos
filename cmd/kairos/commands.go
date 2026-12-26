@@ -367,7 +367,7 @@ func shortID(id string) string { return terminalText(id[:min(8, len(id))]) }
 func terminalText(text string) string {
 	var out strings.Builder
 	for _, r := range text {
-		if unicode.IsControl(r) || unicode.Is(unicode.Bidi_Control, r) || r == '\u2028' || r == '\u2029' {
+		if work.IsDisplayControl(r) {
 			quoted := strconv.QuoteRuneToASCII(r)
 			out.WriteString(quoted[1 : len(quoted)-1])
 		} else {
@@ -429,6 +429,11 @@ var sessionsCmd = &cobra.Command{
 	},
 }
 
+func printAIResponse(cmd *cobra.Command, text string) error {
+	_, err := fmt.Fprintln(cmd.OutOrStdout(), terminalText(text))
+	return err
+}
+
 var askCmd = &cobra.Command{
 	Use:     "ask \"your question\"",
 	Aliases: []string{"a", "ai"},
@@ -454,8 +459,7 @@ var askCmd = &cobra.Command{
 			return err
 		}
 
-		fmt.Println(answer)
-		return nil
+		return printAIResponse(cmd, answer)
 	},
 }
 
@@ -479,8 +483,7 @@ var predictCmd = &cobra.Command{
 			return err
 		}
 
-		fmt.Println(prediction)
-		return nil
+		return printAIResponse(cmd, prediction)
 	},
 }
 
@@ -499,8 +502,7 @@ var analyzeCmd = &cobra.Command{
 			return err
 		}
 
-		fmt.Println(analysis)
-		return nil
+		return printAIResponse(cmd, analysis)
 	},
 }
 
@@ -513,13 +515,13 @@ var configCmd = &cobra.Command{
 		if config.CheckOllamaURL(address) != nil {
 			address = "(invalid address)"
 		}
-		fmt.Printf("Config: DB=%s | Ollama=%s (%s)\n", cfg.DatabasePath, address, cfg.OllamaModel)
+		fmt.Fprintf(cmd.OutOrStdout(), "Config: DB=%s | Ollama=%s (%s)\n", terminalText(cfg.DatabasePath), terminalText(address), terminalText(cfg.OllamaModel))
 		fmt.Fprintln(cmd.OutOrStdout(), aiConnectionSummary(cfg))
 		fmt.Printf("Rules: Weekly: %.2fh | %s\n", cfg.WeeklyGoal, cfg.Schedule())
 		if from := trackerService.PlanFrom(); from.After(cfg.Now()) {
 			fmt.Printf("       These hours start on %s\n", from.Format("2 Jan 2006"))
 		}
-		fmt.Printf("Leave: Counts toward weekly goal: %v | Vacation days per year: %s\n", cfg.LeaveTowardGoal, formatDays(cfg.VacationDays))
+		fmt.Printf("Leave: Counts toward weekly goal: %v | Vacation days per year: %s\n", terminalText(fmt.Sprint(cfg.LeaveTowardGoal)), formatDays(cfg.VacationDays))
 		return nil
 	},
 }

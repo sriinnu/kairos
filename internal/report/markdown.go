@@ -29,7 +29,7 @@ func (r *Report) Markdown() string {
 	}
 	rows = append(rows, []string{"Lunch", Hours(total.Lunch)}, []string{"Breaks", Hours(total.Breaks)})
 	for _, leave := range r.LeaveByType() {
-		rows = append(rows, []string{leave.Label, Hours(leave.Leave)})
+		rows = append(rows, []string{MarkdownCell(leave.Label), Hours(leave.Leave)})
 	}
 	if total.Leave > 0 {
 		rows = append(rows, []string{"**Worked and leave together**", "**" + Hours(total.Worked+total.Leave) + "**"})
@@ -67,7 +67,7 @@ func (r *Report) Markdown() string {
 			if total.Worked > 0 {
 				share = 100 * float64(p.Worked) / float64(total.Worked)
 			}
-			rows = append(rows, []string{cell(p.Label), fmt.Sprint(p.Days), Hours(p.Worked), fmt.Sprintf("%.2f", p.Worked.Hours()), fmt.Sprintf("%.0f%%", share)})
+			rows = append(rows, []string{MarkdownCell(p.Label), fmt.Sprint(p.Days), Hours(p.Worked), fmt.Sprintf("%.2f", p.Worked.Hours()), fmt.Sprintf("%.0f%%", share)})
 		}
 		table(&b, []string{"Project", "Days worked", "Worked", "Decimal hours", "Share"}, rows, 1, 2, 3, 4)
 	}
@@ -85,9 +85,9 @@ func (r *Report) Markdown() string {
 		}
 		var rows [][]string
 		for _, e := range r.Leave {
-			row := []string{e.Date.Format("Mon 2 Jan"), Hours(leaveLength(e)), e.Type.Label(), cell(e.Note)}
+			row := []string{e.Date.Format("Mon 2 Jan"), Hours(leaveLength(e)), MarkdownCell(e.Type.Label()), MarkdownCell(e.Note)}
 			if timed {
-				row = slices.Insert(row, 1, e.Start, e.End)
+				row = slices.Insert(row, 1, MarkdownCell(e.Start), MarkdownCell(e.End))
 			}
 			rows = append(rows, row)
 		}
@@ -97,7 +97,7 @@ func (r *Report) Markdown() string {
 		b.WriteString("## Holidays\n\n")
 		var rows [][]string
 		for _, h := range r.Holidays {
-			rows = append(rows, []string{h.Date.Format("Mon 2 Jan"), cell(h.Name), holidayNote(h)})
+			rows = append(rows, []string{h.Date.Format("Mon 2 Jan"), MarkdownCell(h.Name), holidayNote(h)})
 		}
 		table(&b, []string{"Day", "Name", "Kind"}, rows)
 	}
@@ -141,10 +141,10 @@ func (r *Report) writeDays(b *strings.Builder) {
 			lunch, breaks := r.TimeOff(s)
 			row := []string{
 				s.StartTime.Format("Mon 2 Jan"), s.StartTime.Format("15:04"), end,
-				minutes(lunch), minutes(breaks), Hours(Worked(s)), cell(r.noteFor(s)),
+				minutes(lunch), minutes(breaks), Hours(Worked(s)), MarkdownCell(r.noteFor(s)),
 			}
 			if withProjects {
-				row = append(row, cell(s.Project))
+				row = append(row, MarkdownCell(s.Project))
 			}
 			rows = append(rows, row)
 		}
@@ -219,7 +219,14 @@ func table(b *strings.Builder, header []string, rows [][]string, numeric ...int)
 	b.WriteString("\n")
 }
 
-// cell keeps a note from breaking the table or turning into markup.
-func cell(note string) string {
-	return strings.NewReplacer("\\", "\\\\", "|", "\\|", "<", "&lt;", "\r", "", "\n", " ").Replace(note)
+// MarkdownCell keeps user text literal in exported tables and monthly archives.
+func MarkdownCell(text string) string {
+	return markdownEscapes.Replace(text)
 }
+
+var markdownEscapes = strings.NewReplacer(
+	"\r\n", " ", "\r", " ", "\n", " ", "\\", "\\\\", "|", "\\|",
+	"&", "&amp;", "<", "&lt;", ">", "&gt;", "[", "&#91;", "]", "&#93;",
+	"!", "&#33;", "(", "&#40;", ")", "&#41;", "*", "&#42;", "_", "&#95;",
+	"~", "&#126;", "\x60", "&#96;", "://", "&#58;//", "www.", "www&#46;",
+)

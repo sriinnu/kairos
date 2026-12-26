@@ -144,3 +144,16 @@ func TestCleanRefusesOpenSession(t *testing.T) {
 	f.check(f.ArchiveMonth(2026, time.November, false))
 	f.wantRows(f.read(), "| Days Worked | 2 |")
 }
+
+func TestLiteralArchiveFields(t *testing.T) {
+	f := newFixture(t)
+	text := f.generateMarkdown(&MonthSummary{
+		Sessions: []SessionRecord{{Note: "![badge](image)", Project: "[site](project)"}},
+		Leave:    []storage.LeaveEntry{{Type: "<label>", Note: "[leave](day)"}},
+	})
+	for _, want := range []string{"&#33;&#91;badge&#93;&#40;image&#41;", "&#91;site&#93;", "&lt;label&gt;", "&#91;leave&#93;"} {
+		if !strings.Contains(text, want) {
+			t.Errorf("missing literal %q", want)
+		}
+	}
+}

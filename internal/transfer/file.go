@@ -122,9 +122,12 @@ func (c *Contents) check() error {
 	if err := c.checkSizes(); err != nil {
 		return err
 	}
-	for name := range c.Archive {
+	for name, text := range c.Archive {
 		if !archiveName.MatchString(name) {
 			return fmt.Errorf("unknown archive %q", name)
+		}
+		if archiveMarkup.MatchString(text) {
+			return fmt.Errorf("archive %s contains link or HTML markup. Keep the original and export a plain-text copy from the source computer", name)
 		}
 	}
 	if err := c.Settings.Check(); err != nil {

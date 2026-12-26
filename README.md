@@ -79,7 +79,7 @@ points, not legal advice: your contract decides.
 ## Install
 
 Get the [latest macOS and Linux downloads](https://github.com/sriinnu/kairos/releases/latest).
-On macOS open `Kairos.pkg`. On Linux extract the archive to a permanent, writable folder
+On macOS open `Kairos.pkg`. On Linux extract the archive to a private folder under your home directory
 and run `./kairos browser install` there. Follow step 2 below to load the extension.
 The signed Windows installer is [coming soon](https://github.com/sriinnu/kairos/issues/11).
 
@@ -107,6 +107,12 @@ cd kairos
 go build -o kairos ./cmd/kairos
 ./kairos browser install
 ```
+
+Keep the executable and the unpacked extension together. Browser setup checks the
+files and parent folders for links and write access by other users. If it refuses
+a shared folder, extract a fresh verified copy into a private directory. Back up
+your hours before moving them. Run `kairos browser install` again from the new folder
+and load that copy of the extension. Keep the folder private after registration.
 
 **2. Add the extension**
 

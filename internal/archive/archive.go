@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/kairos/internal/privatefile"
+	"github.com/kairos/internal/report"
 	"github.com/kairos/internal/storage"
 	"github.com/kairos/internal/work"
 )
@@ -225,11 +226,11 @@ func (a *Archiver) generateMarkdown(summary *MonthSummary) string {
 
 	for _, s := range summary.Sessions {
 		if s.EndTime == "" {
-			sb.WriteString(fmt.Sprintf("| %s | %s | not ended | | | %s | %s |\n", s.Date, s.StartTime, cell(s.Project), cell(s.Note)))
+			sb.WriteString(fmt.Sprintf("| %s | %s | not ended | | | %s | %s |\n", s.Date, s.StartTime, report.MarkdownCell(s.Project), report.MarkdownCell(s.Note)))
 			continue
 		}
 		sb.WriteString(fmt.Sprintf("| %s | %s | %s | %.2f | %dm | %s | %s |\n",
-			s.Date, s.StartTime, s.EndTime, s.Hours, s.BreakMinutes, cell(s.Project), cell(s.Note)))
+			s.Date, s.StartTime, s.EndTime, s.Hours, s.BreakMinutes, report.MarkdownCell(s.Project), report.MarkdownCell(s.Note)))
 	}
 	sb.WriteString("\n")
 
@@ -256,7 +257,7 @@ func (a *Archiver) generateMarkdown(summary *MonthSummary) string {
 			if e.Timed() {
 				when = e.Start + " - " + e.End
 			}
-			sb.WriteString(fmt.Sprintf("| %s | %s | %s | %.2f | %s |\n", e.Date.Format("2006-01-02"), e.Type.Label(), when, e.Hours(), cell(e.Note)))
+			sb.WriteString(fmt.Sprintf("| %s | %s | %s | %.2f | %s |\n", e.Date.Format("2006-01-02"), report.MarkdownCell(e.Type.Label()), report.MarkdownCell(when), e.Hours(), report.MarkdownCell(e.Note)))
 		}
 		sb.WriteString("\n")
 	}
@@ -265,11 +266,6 @@ func (a *Archiver) generateMarkdown(summary *MonthSummary) string {
 	sb.WriteString(fmt.Sprintf("---\n*Archived: %s*\n", time.Now().In(a.db.Location()).Format("2006-01-02 15:04")))
 
 	return sb.String()
-}
-
-// cell keeps text in one cell of a table.
-func cell(text string) string {
-	return strings.NewReplacer("|", "\\|", "\r\n", " ", "\n", " ", "\r", " ").Replace(text)
 }
 
 // AutoArchivePastMonths archives all complete months older than current

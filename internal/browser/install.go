@@ -7,6 +7,8 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+
+	"github.com/kairos/internal/privatefile"
 )
 
 const (
@@ -117,6 +119,9 @@ func Connected() (exe string, ok bool) {
 
 // Install registers exe with Chrome, Edge and Chromium for the current user.
 func Install(exe, workDir string) error {
+	if err := checkInstallation(exe); err != nil {
+		return fmt.Errorf("use a private folder containing kairos and its extension, then run kairos browser install again: %w", err)
+	}
 	dir, err := dataDir()
 	if err != nil {
 		return err
@@ -234,5 +239,8 @@ func writeJSON(path string, value interface{}) error {
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(path, data, 0644)
+	if err := checkDirectories(filepath.Dir(path)); err != nil {
+		return err
+	}
+	return privatefile.Write(path, string(data))
 }

@@ -29,3 +29,24 @@ func TestFailedStageCleansUp(t *testing.T) {
 		t.Fatal("failed copy changed the destination")
 	}
 }
+
+func TestReportFailurePreservesDestination(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "report")
+	if err := os.WriteFile(path, []byte("old"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	err := WriteReport(path, func(w io.Writer) error {
+		_, _ = io.WriteString(w, "partial")
+		return io.ErrShortWrite
+	})
+	if !errors.Is(err, io.ErrShortWrite) {
+		t.Fatal(err)
+	}
+	if data, err := os.ReadFile(path); err != nil || string(data) != "old" {
+		t.Fatalf("previous report changed: %q, %v", data, err)
+	}
+	if files, err := os.ReadDir(dir); err != nil || len(files) != 1 {
+		t.Fatalf("temporary files left behind: %v, %v", files, err)
+	}
+}

@@ -86,7 +86,11 @@ func (k *Kairos) Export(browser json.RawMessage, now time.Time) ([]byte, error) 
 	if err != nil {
 		return nil, err
 	}
-	file, err := k.export(hours, browser, now)
+	archive, err := k.archive()
+	if err != nil {
+		return nil, err
+	}
+	file, err := encodeSnapshot(hours, archive, k.settings, browser, now)
 	if err != nil {
 		return nil, err
 	}
@@ -97,14 +101,10 @@ func (k *Kairos) Export(browser json.RawMessage, now time.Time) ([]byte, error) 
 	return file, nil
 }
 
-func (k *Kairos) export(hours *storage.Snapshot, browser json.RawMessage, now time.Time) ([]byte, error) {
-	archive, err := k.archive()
-	if err != nil {
-		return nil, err
-	}
+func encodeSnapshot(hours *storage.Snapshot, archive map[string]string, settings config.Settings, browser json.RawMessage, now time.Time) ([]byte, error) {
 	moved := *hours
 	moved.Preferences = movedPreferences(&storage.Snapshot{}, hours)
-	return (&Contents{Hours: &moved, Settings: k.settings, Archive: archive, Browser: browser, Created: now}).encode()
+	return (&Contents{Hours: &moved, Settings: settings, Archive: archive, Browser: browser, Created: now}).encode()
 }
 
 // Preview compares a file with what is here.
@@ -157,34 +157,41 @@ func (k *Kairos) bring(file []byte, options Options, browser json.RawMessage, no
 	settings := options.Settings || options.Mode == Replace
 	result := &Result{}
 	var undo []func() error
+	var old, months map[string]string
 
 	err = k.db.ChangeAll(func(here *storage.Snapshot) (*storage.Snapshot, error) {
-		if result.Before, err = k.saveBefore(here, browser, now); err != nil {
+		old, err = k.archive()
+		if err != nil {
+			return nil, err
+		}
+		months = c.Archive
+		if !exact {
+			months = mergeArchive(old, c.Archive, options.Mode)
+		}
+		var next *storage.Snapshot
+		if options.Mode == Replace {
+			next = c.Hours
+			next.Preferences = movedPreferences(here, c.Hours)
+			result.Changes = Changes{Skipped: []Skipped{}}
+		} else {
+			next, result.Changes = merge(here, c.Hours, settings, now, k.db.Location())
+		}
+		// Undo must be able to save the combined state before restoring it.
+		nextSettings, nextBrowser := k.settings, browser
+		if settings {
+			nextSettings, nextBrowser = c.Settings, c.Browser
+		}
+		if _, err := encodeSnapshot(next, months, nextSettings, nextBrowser, now); err != nil {
+			return nil, fmt.Errorf("the combined data could not be saved for undo: %w", err)
+		}
+		if result.Before, err = k.saveBefore(here, old, browser, now); err != nil {
 			return nil, fmt.Errorf("nothing was imported, because what is here couldn't be saved first: %w", err)
 		}
-		next, changes := merge(here, c.Hours, settings, now, k.db.Location())
-		if options.Mode == Replace {
-			replaced := *c.Hours
-			replaced.Preferences = movedPreferences(here, c.Hours)
-			next, changes = &replaced, Changes{Skipped: []Skipped{}}
-		}
-		if len(next.Memories) > maxMemories {
-			return nil, errTooManyMemories
-		}
-		result.Changes = changes
 		result.Now = totalsOf(next, k.db.Location())
 		return next, nil
 	}, func() error {
-		old, err := k.archive()
-		if err != nil {
-			return err
-		}
 		undo = append(undo, func() error { return k.setArchive(old) })
-		next := maps.Clone(c.Archive)
-		if !exact {
-			next = mergeArchive(old, c.Archive, options.Mode)
-		}
-		if err := k.setArchive(next); err != nil {
+		if err := k.setArchive(months); err != nil {
 			return err
 		}
 		if !settings {
@@ -212,7 +219,7 @@ func (k *Kairos) Undo(before string, browser json.RawMessage, now time.Time) (*R
 	if !beforeName.MatchString(before) {
 		return nil, fmt.Errorf("unknown import: %q", before)
 	}
-	file, err := os.ReadFile(filepath.Join(k.dir, "backups", before))
+	file, err := ReadFile(k.BeforePath(before))
 	if err != nil {
 		return nil, err
 	}
@@ -222,8 +229,8 @@ func (k *Kairos) Undo(before string, browser json.RawMessage, now time.Time) (*R
 // BeforePath is where the file with that name is.
 func (k *Kairos) BeforePath(name string) string { return filepath.Join(k.dir, "backups", name) }
 
-func (k *Kairos) saveBefore(here *storage.Snapshot, browser json.RawMessage, now time.Time) (string, error) {
-	file, err := k.export(here, browser, now)
+func (k *Kairos) saveBefore(here *storage.Snapshot, archive map[string]string, browser json.RawMessage, now time.Time) (string, error) {
+	file, err := encodeSnapshot(here, archive, k.settings, browser, now)
 	if err != nil {
 		return "", err
 	}
@@ -266,6 +273,7 @@ func mergeArchive(here, file map[string]string, mode Mode) map[string]string {
 
 func (k *Kairos) archive() (map[string]string, error) {
 	months := make(map[string]string)
+	remaining := int64(maxFileBytes)
 	entries, err := os.ReadDir(filepath.Join(k.dir, "history"))
 	if err != nil && !os.IsNotExist(err) {
 		return nil, err
@@ -274,11 +282,15 @@ func (k *Kairos) archive() (map[string]string, error) {
 		if entry.IsDir() || !archiveName.MatchString(entry.Name()) {
 			continue
 		}
-		text, err := os.ReadFile(filepath.Join(k.dir, "history", entry.Name()))
+		text, err := readLimited(filepath.Join(k.dir, "history", entry.Name()), min(remaining, maxTextBytes))
+		if errors.Is(err, errFileSize) {
+			return nil, fmt.Errorf("archived months can be at most 1 MiB each: %w", err)
+		}
 		if err != nil {
 			return nil, err
 		}
 		months[entry.Name()] = string(text)
+		remaining -= int64(len(text))
 	}
 	return months, nil
 }

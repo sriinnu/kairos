@@ -9,6 +9,34 @@ function load(name, env = {}) {
   return context;
 }
 
+test('Move data checks file size before reading and lets the user retry', async () => {
+  const nodes = new Map();
+  const getElementById = id => {
+    if (!nodes.has(id)) nodes.set(id, { addEventListener() {}, scrollIntoView() {} });
+    return nodes.get(id);
+  };
+  const previews = [];
+  const move = load('move', {
+    document: { getElementById, addEventListener() {} },
+    useFormat() {},
+    chrome: { runtime: { async sendMessage(request) {
+      if (request.action === 'status') return { status: {} };
+      previews.push(request.transfer.file);
+      return { error: 'test preview' };
+    } } },
+  });
+  let reads = 0;
+  const limit = 16 * 1024 * 1024;
+  const text = async () => { reads++; return 'sample'; };
+  await move.read({ size: limit + 1, text });
+  assert.equal(reads, 0);
+  assert.match(getElementById('error').textContent, /16 MiB/);
+  assert.equal(getElementById('file').disabled, false);
+  await move.read({ size: limit, text });
+  assert.equal(reads, 1);
+  assert.deepEqual(previews, ['sample']);
+});
+
 test('CSV protects formula prefixes without changing literal quotations and hours', () => {
   const { csvField } = load('csv');
   for (const prefix of ['', ' ', '\u00a0', '\u200b \ufeff', '\x01\n', '\r', '\t']) {

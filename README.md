@@ -138,7 +138,9 @@ Open **Move data** on the dashboard and save everything in one file: hours, leav
 projects, settings and colors. Open the same page on the other computer and choose the file. It
 works between Windows, Mac and Linux, shows you first what will change, and can be undone.
 
-The file isn't encrypted, so keep it to yourself. Kairos excludes API key settings and the local MCP token. A transfer supports up to 50,000 assistant memories. Keep secrets out of notes and other exported text.
+The file isn't encrypted, so keep it to yourself. Kairos excludes API key settings and the local MCP token. Keep secrets out of notes and other exported text.
+
+Transfers support files up to 16 MiB and up to 50,000 assistant memories. Kairos checks the file and its settings before import. See [transfer limits and recovery](docs/commands.md#another-computer).
 
 ## In the terminal
 

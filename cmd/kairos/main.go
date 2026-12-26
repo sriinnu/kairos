@@ -39,6 +39,10 @@ var rootCmd = &cobra.Command{
 		}
 		backups = backup.New(db, cfg.DatabasePath)
 		saveDailyBackup()
+		// Recovery must also work if existing preferences cannot be loaded.
+		if cmd == backupRestoreCmd || cmd == importCmd {
+			return nil
+		}
 		trackerService = tracker.NewWithLocation(db, cfg.WeeklyGoal, cfg.GetLocation())
 		trackerService.SetLeaveTowardGoal(cfg.LeaveTowardGoal)
 		trackerService.SetSchedule(cfg.Schedule())

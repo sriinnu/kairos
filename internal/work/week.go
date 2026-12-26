@@ -11,10 +11,17 @@ var firstDay = time.Monday
 
 // SetFirstDay makes weeks start on another day.
 func SetFirstDay(day time.Weekday) error {
+	if err := CheckFirstDay(day); err != nil {
+		return err
+	}
+	firstDay = day
+	return nil
+}
+
+func CheckFirstDay(day time.Weekday) error {
 	if day < time.Sunday || day > time.Saturday {
 		return fmt.Errorf("a week can't start on day %d", day)
 	}
-	firstDay = day
 	return nil
 }
 

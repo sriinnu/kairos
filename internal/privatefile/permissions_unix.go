@@ -31,10 +31,17 @@ func restrictDirectory(f *os.File, info os.FileInfo) error {
 	return nil
 }
 
-func Restrict(f *os.File, info os.FileInfo) error {
+func checkOwner(_ *os.File, info os.FileInfo) error {
 	stat := info.Sys().(*syscall.Stat_t)
 	if int(stat.Uid) != os.Geteuid() || stat.Nlink != 1 {
 		return errors.New("file must be owned by this user and have no hard links")
+	}
+	return nil
+}
+
+func Restrict(f *os.File, info os.FileInfo) error {
+	if err := checkOwner(f, info); err != nil {
+		return err
 	}
 	const permissions = os.ModePerm | os.ModeSetuid | os.ModeSetgid | os.ModeSticky
 	if info.Mode()&permissions != 0600 {

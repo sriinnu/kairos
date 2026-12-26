@@ -157,6 +157,10 @@ kairos visualize week > week.svg           # a picture, also month
 kairos visualize html -o report.html
 ```
 
+On macOS and Linux, `-o` writes a private report (mode `0600`) and replaces an existing report
+only after the new file is complete. Choose a regular file you own without links. Windows
+inherits the folder's permissions. With shell redirection (`>`), the shell sets file permissions.
+
 In CSV, Kairos prefixes formula-like text with an apostrophe so a spreadsheet treats it as text.
 The apostrophe can be visible in a text editor. Your original notes and project names stay
 unchanged. Use JSON for an exact copy of those strings.
@@ -194,6 +198,19 @@ kairos import <file> --merge               # adds it, and counts nothing twice
 
 If the other computer has no hours yet, `import` brings them in right away. **Move data** on the dashboard
 does the same, and takes the colors and reminders along.
+
+Choose a regular `.kairos` file up to 16 MiB. Each list can have up to 50,000 items,
+with 150,000 across all lists including breaks. Each text field or archived month can
+hold up to 1 MiB. A transfer supports 1,200 archived months and 256 preferences of
+up to 64 KiB each. JSON objects can have up to 50,000 fields, nested up to 64 levels.
+The combined data must also fit so Kairos can save a copy for undo.
+
+If a transfer is rejected, the original stays on the source computer. Correct invalid
+settings there and export again. For larger histories, keep a backup and use date ranges
+with `kairos export md` for reports. Reports cannot be imported as transfers.
+If saved preferences prevent startup, use `kairos backup restore <file>` with a known-good
+database or `kairos import <file> --replace` with a trusted transfer. Both commands
+can run before Kairos loads the saved preferences.
 
 ## Browser
 

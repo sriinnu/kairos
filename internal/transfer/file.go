@@ -12,6 +12,7 @@ import (
 
 	"github.com/kairos/internal/config"
 	"github.com/kairos/internal/storage"
+	"github.com/kairos/internal/tracker"
 )
 
 const (
@@ -22,7 +23,7 @@ const (
 	// format goes up when an older Kairos would lose something from the file or
 	// read it wrong.
 	format      = 2 // 2: times of leave
-	maxMemories = 50_000
+	maxMemories = maxItems
 )
 
 // envelope is the file. It is JSON, so that the hours can be read without Kairos
@@ -54,14 +55,24 @@ func checksum(data []byte) string {
 }
 
 func (c *Contents) encode() ([]byte, error) {
-	if len(c.Hours.Memories) > maxMemories {
-		return nil, errTooManyMemories
+	if err := c.checkSizes(); err != nil {
+		return nil, err
 	}
 	data, err := json.Marshal(c)
 	if err != nil {
 		return nil, err
 	}
-	return json.Marshal(envelope{Kairos: kind, Format: format, Created: c.Created, Checksum: checksum(data), Data: data})
+	if len(data) > maxFileBytes {
+		return nil, errFileSize
+	}
+	if err := checkJSON(data); err != nil {
+		return nil, err
+	}
+	file, err := json.Marshal(envelope{Kairos: kind, Format: format, Created: c.Created, Checksum: checksum(data), Data: data})
+	if len(file) > maxFileBytes {
+		return nil, errFileSize
+	}
+	return file, err
 }
 
 var errTooManyMemories = fmt.Errorf("a transfer can contain at most %d assistant memories", maxMemories)
@@ -70,6 +81,9 @@ var errDamaged = errors.New("this file is damaged or not complete, so nothing wa
 
 // Read opens a file and refuses one that isn't whole.
 func Read(file []byte) (*Contents, error) {
+	if len(file) > maxFileBytes {
+		return nil, errFileSize
+	}
 	file = bytes.TrimPrefix(file, []byte("\xef\xbb\xbf"))
 	if bytes.HasPrefix(file, []byte("SQLite format 3")) {
 		return nil, errors.New("this is a daily backup, not an export. Use \"kairos backup restore\" for it")
@@ -91,6 +105,9 @@ func Read(file []byte) (*Contents, error) {
 	if err := json.Compact(&data, e.Data); err != nil || checksum(data.Bytes()) != e.Checksum {
 		return nil, errDamaged
 	}
+	if err := checkJSON(e.Data); err != nil {
+		return nil, err
+	}
 	c := &Contents{Created: e.Created}
 	if err := json.Unmarshal(e.Data, c); err != nil || c.Hours == nil {
 		return nil, errDamaged
@@ -102,8 +119,8 @@ func Read(file []byte) (*Contents, error) {
 }
 
 func (c *Contents) check() error {
-	if len(c.Hours.Memories) > maxMemories {
-		return errTooManyMemories
+	if err := c.checkSizes(); err != nil {
+		return err
 	}
 	for name := range c.Archive {
 		if !archiveName.MatchString(name) {
@@ -112,6 +129,11 @@ func (c *Contents) check() error {
 	}
 	if err := c.Settings.Check(); err != nil {
 		return err
+	}
+	for name, value := range c.Hours.Preferences {
+		if err := tracker.CheckPreference(name, value); err != nil {
+			return fmt.Errorf("invalid %q preference: %w", name, err)
+		}
 	}
 	return c.Hours.Check()
 }

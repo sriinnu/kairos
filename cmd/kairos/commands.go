@@ -15,6 +15,7 @@ import (
 
 	"github.com/kairos/internal/ai"
 	"github.com/kairos/internal/config"
+	"github.com/kairos/internal/privatefile"
 	"github.com/kairos/internal/report"
 	"github.com/kairos/internal/storage"
 	"github.com/kairos/internal/tracker"
@@ -625,35 +626,29 @@ Examples:
 			return err
 		}
 
-		var output io.Writer
-		if outputPath != "" {
-			f, err := os.Create(outputPath)
-			if err != nil {
+		write := func(output io.Writer) error {
+			switch format {
+			case "md", "markdown":
+				r, err := report.Build(db, startDate, endDate)
+				if err != nil {
+					return err
+				}
+				_, err = io.WriteString(output, r.Markdown())
 				return err
+			case "csv":
+				return exportCSV(output, sessions, leave)
+			case "json":
+				return exportJSON(output, sessions, leave)
+			case "html":
+				return exportHTML(output, sessions, leave, startDate, endDate)
+			default:
+				return fmt.Errorf("unknown format: %s (use md, csv, json, or html)", format)
 			}
-			defer f.Close()
-			output = f
-		} else {
-			output = os.Stdout
 		}
-
-		switch format {
-		case "md", "markdown":
-			r, err := report.Build(db, startDate, endDate)
-			if err != nil {
-				return err
-			}
-			_, err = io.WriteString(output, r.Markdown())
-			return err
-		case "csv":
-			return exportCSV(output, sessions, leave)
-		case "json":
-			return exportJSON(output, sessions, leave)
-		case "html":
-			return exportHTML(output, sessions, leave, startDate, endDate)
-		default:
-			return fmt.Errorf("unknown format: %s (use md, csv, json, or html)", format)
+		if outputPath == "" {
+			return write(os.Stdout)
 		}
+		return privatefile.WriteReport(outputPath, write)
 	},
 }
 

@@ -14,7 +14,11 @@ func SafeDirectory(os.FileInfo) bool { return true }
 
 func restrictDirectory(*os.File, os.FileInfo) error { return nil }
 
-func Restrict(f *os.File, _ os.FileInfo) error {
+func Restrict(f *os.File, info os.FileInfo) error {
+	return checkOwner(f, info)
+}
+
+func checkOwner(f *os.File, _ os.FileInfo) error {
 	var info windows.ByHandleFileInformation
 	if err := windows.GetFileInformationByHandle(windows.Handle(f.Fd()), &info); err != nil {
 		return err

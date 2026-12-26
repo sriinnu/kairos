@@ -83,7 +83,7 @@ go back again.`,
 		if !confirmed(cmd, "Replace your hours?") {
 			return nil
 		}
-		before, err := backups.Restore(path, cfg.DatabasePath, trackerService.Now())
+		before, err := backups.Restore(path, cfg.DatabasePath, cfg.Now())
 		if err != nil {
 			return err
 		}

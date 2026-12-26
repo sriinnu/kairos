@@ -7,7 +7,6 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"strings"
 )
 
 // Dir is only for folders owned by Kairos.
@@ -61,11 +60,18 @@ func openChecked(path string, kind os.FileMode) (*os.File, os.FileInfo, error) {
 
 // Stage makes a private copy beside its destination. The caller must rename or remove it.
 func Stage(path string, src io.Reader) (string, error) {
+	return stage(path, func(w io.Writer) error {
+		_, err := io.Copy(w, src)
+		return err
+	})
+}
+
+func stage(path string, write func(io.Writer) error) (string, error) {
 	f, err := os.CreateTemp(filepath.Dir(path), ".kairos-*.part")
 	if err != nil {
 		return "", err
 	}
-	_, err = io.Copy(f, src)
+	err = write(f)
 	if err == nil {
 		err = f.Sync()
 	}
@@ -77,7 +83,25 @@ func Stage(path string, src io.Reader) (string, error) {
 }
 
 func Write(path, content string) error {
-	part, err := Stage(path, strings.NewReader(content))
+	return WriteReport(path, func(w io.Writer) error {
+		_, err := io.WriteString(w, content)
+		return err
+	})
+}
+
+// WriteReport publishes a completed private file without truncating the old one.
+func WriteReport(path string, write func(io.Writer) error) error {
+	f, info, err := openChecked(path, 0)
+	if err == nil {
+		err = checkOwner(f, info)
+		f.Close()
+		if err != nil {
+			return err
+		}
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	part, err := stage(path, write)
 	if err != nil {
 		return err
 	}

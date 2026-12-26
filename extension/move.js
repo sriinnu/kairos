@@ -142,9 +142,13 @@ function side(title, totals, className) {
 }
 
 async function read(chosen) {
+  if ($('file').disabled) return;
   await run($('file'), async () => {
-    file = await chosen.text();
-    const { preview } = await ask({ action: 'previewAll', transfer: { file } });
+    file = undefined;
+    if (chosen.size > 16 * 1024 * 1024) throw new Error('Choose a Kairos transfer file of at most 16 MiB.');
+    const text = await chosen.text();
+    const { preview } = await ask({ action: 'previewAll', transfer: { file: text } });
+    file = text;
     const { created, merge, empty } = preview;
     $('source').textContent = `${chosen.name}, saved on ${formatDate(created.slice(0, 10))} at ${clockOf(created)}`;
     $('sides').replaceChildren(side('Worked, in the file', preview.file, 'on-panel'), ...empty ? [] : [side('Worked, on this computer', preview.here, '')]);

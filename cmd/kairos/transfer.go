@@ -64,7 +64,7 @@ there is nothing on this computer yet.
 What is here now is always saved to a file first.`,
 	Args: cobra.ExactArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {
-		file, err := os.ReadFile(args[0])
+		file, err := transfer.ReadFile(args[0])
 		if err != nil {
 			return err
 		}

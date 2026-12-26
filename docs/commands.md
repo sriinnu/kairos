@@ -157,6 +157,10 @@ kairos visualize week > week.svg           # a picture, also month
 kairos visualize html -o report.html
 ```
 
+In CSV, Kairos prefixes formula-like text with an apostrophe so a spreadsheet treats it as text.
+The apostrophe can be visible in a text editor. Your original notes and project names stay
+unchanged. Use JSON for an exact copy of those strings.
+
 **Archive.** `archive auto` writes every past month to a Markdown file in `.kairos/history`, and
 `archive month 2026-11` one month. `archive list` and `archive show 2026-11` read them again. `--clean` asks first. With it,
 the entries of that month are then removed from the database, after a copy of everything is saved.
@@ -173,6 +177,11 @@ kairos backup restore 2027-02-01 # asks first; what you have now is saved first
 
 The second folder has to exist already. Kairos also saves a copy on every day you use it. It keeps 14 days, and one copy for each of the last 12
 months.
+
+Restore makes a private local copy and checks that copy before replacing your hours. If the
+check fails, the current database stays in place. Choose another backup or wait for sync to
+finish and try again. Select a regular file. A successful restore keeps the previous database
+in `backups/before-restore-*.db`.
 
 ## Another computer
 

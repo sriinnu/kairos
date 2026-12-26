@@ -396,3 +396,30 @@ func TestOllamaRefusesCredentialURLs(t *testing.T) {
 		}
 	}
 }
+
+func TestOllamaRefusesRedirects(t *testing.T) {
+	for _, code := range []int{301, 302, 303, 307, 308} {
+		t.Run(strconv.Itoa(code), func(t *testing.T) {
+			p := NewOllamaProvider("http://localhost:11434", "test", time.UTC)
+			var requests []string
+			p.client.Transport = securityTransport(func(r *http.Request) (*http.Response, error) {
+				requests = append(requests, r.Method+" "+r.URL.Path)
+				if r.URL.Path == "/redirected" {
+					return responseForSecurityTest(200, `{"models":[],"response":"unexpected"}`), nil
+				}
+				resp := responseForSecurityTest(code, "")
+				resp.Header.Set("Location", "/redirected")
+				return resp, nil
+			})
+			if err := p.probe(t.Context()); err == nil {
+				t.Error("probe accepted a redirect")
+			}
+			if _, err := p.query(t.Context(), "private work"); err == nil {
+				t.Error("generation accepted a redirect")
+			}
+			if got := strings.Join(requests, ", "); got != "GET /api/tags, POST /api/generate" {
+				t.Errorf("requests: %s", got)
+			}
+		})
+	}
+}

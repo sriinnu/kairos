@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/kairos/internal/config"
+	"github.com/kairos/internal/privatefile"
 	"github.com/kairos/internal/storage"
 )
 
@@ -223,7 +224,7 @@ func (k *Kairos) saveBefore(here *storage.Snapshot, browser json.RawMessage, now
 	if err != nil {
 		return "", err
 	}
-	if err := os.MkdirAll(filepath.Join(k.dir, "backups"), 0o755); err != nil {
+	if err := privatefile.Dir(filepath.Join(k.dir, "backups")); err != nil {
 		return "", err
 	}
 	// Two imports in the same second must not share a file.
@@ -288,7 +289,7 @@ func (k *Kairos) setArchive(months map[string]string) error {
 	}
 	folder := filepath.Join(k.dir, "history")
 	if len(months) > 0 {
-		if err := os.MkdirAll(folder, 0o755); err != nil {
+		if err := privatefile.Dir(folder); err != nil {
 			return err
 		}
 	}
@@ -301,7 +302,7 @@ func (k *Kairos) setArchive(months map[string]string) error {
 		if text, ok := now[name]; ok && text == months[name] {
 			continue
 		}
-		if err := os.WriteFile(filepath.Join(folder, name), []byte(months[name]), 0o644); err != nil {
+		if err := privatefile.Write(filepath.Join(folder, name), months[name]); err != nil {
 			return err
 		}
 	}

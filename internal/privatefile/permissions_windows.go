@@ -1,4 +1,4 @@
-package config
+package privatefile
 
 import (
 	"errors"
@@ -7,18 +7,20 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-const configOpenFlags = 0
+const OpenFlags = 0
 
 // Windows inherits ACLs from the directory. chmod cannot enforce privacy.
-func privateDirectory(os.FileInfo) bool { return true }
+func SafeDirectory(os.FileInfo) bool { return true }
 
-func restrictConfigFile(f *os.File, _ os.FileInfo) error {
+func restrictDirectory(*os.File, os.FileInfo) error { return nil }
+
+func Restrict(f *os.File, _ os.FileInfo) error {
 	var info windows.ByHandleFileInformation
 	if err := windows.GetFileInformationByHandle(windows.Handle(f.Fd()), &info); err != nil {
 		return err
 	}
 	if info.NumberOfLinks != 1 || info.FileAttributes&windows.FILE_ATTRIBUTE_REPARSE_POINT != 0 {
-		return errors.New("config.yaml must not be a link or reparse point")
+		return errors.New("file must not be a link or reparse point")
 	}
 	return nil
 }

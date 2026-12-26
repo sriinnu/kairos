@@ -40,10 +40,8 @@ type cloudProvider struct {
 func newCloudProvider(id config.AIProvider, model, key string, loc *time.Location) cloudProvider {
 	return cloudProvider{id: id, model: model, apiKey: strings.TrimSpace(key), loc: loc,
 		client: &http.Client{
-			Transport: cloudTransport,
-			CheckRedirect: func(*http.Request, []*http.Request) error {
-				return http.ErrUseLastResponse
-			},
+			Transport:     cloudTransport,
+			CheckRedirect: refuseRedirect,
 		},
 	}
 }

@@ -77,6 +77,13 @@ points, not legal advice: your contract decides.
 
 ## Install
 
+Get the [latest macOS and Linux downloads](https://github.com/sriinnu/kairos/releases/latest).
+On macOS open `Kairos.pkg`. On Linux extract the archive to a permanent, writable folder
+and run `./kairos browser install` there. Follow step 2 below to load the extension.
+The signed Windows installer is [coming soon](https://github.com/sriinnu/kairos/issues/11).
+
+### Build from source
+
 You need [Go](https://go.dev/dl/) 1.26 or later, [Git](https://git-scm.com/downloads), and Chrome or
 Edge 123 or later.
 

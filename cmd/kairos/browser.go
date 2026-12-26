@@ -101,7 +101,7 @@ func installedHours() (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return folder, os.MkdirAll(filepath.Join(folder, ".kairos"), 0755)
+	return folder, os.MkdirAll(filepath.Join(folder, ".kairos"), 0700)
 }
 
 var browserHostCmd = &cobra.Command{

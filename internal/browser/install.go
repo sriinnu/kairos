@@ -23,7 +23,7 @@ const (
 	EdgeStoreID   = ""
 
 	// Version is the one in extension/manifest.json. The extension compares them.
-	Version = "0.12.2"
+	Version = "0.12.3"
 )
 
 // Extensions are the IDs that may talk to Kairos.

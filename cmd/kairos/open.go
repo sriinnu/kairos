@@ -64,7 +64,7 @@ func writeStartPage() (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if err := os.MkdirAll(home, 0755); err != nil {
+	if err := os.MkdirAll(home, 0700); err != nil {
 		return "", err
 	}
 	path := filepath.Join(home, "start.html")

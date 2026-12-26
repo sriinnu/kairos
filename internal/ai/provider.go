@@ -291,10 +291,15 @@ func NewOllamaProvider(baseURL, model string, loc *time.Location) *OllamaProvide
 		baseURL: baseURL,
 		model:   model,
 		client: &http.Client{
-			Timeout: 60 * time.Second,
+			Timeout:       60 * time.Second,
+			CheckRedirect: refuseRedirect,
 		},
 		loc: loc,
 	}
+}
+
+func refuseRedirect(*http.Request, []*http.Request) error {
+	return http.ErrUseLastResponse
 }
 
 func (o *OllamaProvider) now() time.Time {

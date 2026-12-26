@@ -35,6 +35,8 @@ kairos ask "Can I leave now?"
 
 For another model or address, run `kairos setup --interactive`. Use a base address without
 embedded credentials, a query or a fragment. A remote Ollama address sends your data to that host.
+Kairos refuses redirects on both the connection check and the model request. If your server
+redirects, configure the final trusted address directly, including the correct scheme and port.
 
 ### In the cloud
 

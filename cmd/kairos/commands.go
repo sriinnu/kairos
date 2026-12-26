@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/kairos/internal/ai"
 	"github.com/kairos/internal/config"
@@ -715,13 +716,23 @@ Examples:
 	},
 }
 
-// Export helper functions
+// CSV quoting preserves field boundaries but spreadsheets can still evaluate formulas.
+func csvText(text string) string {
+	for _, r := range text {
+		if unicode.IsSpace(r) || unicode.IsControl(r) || unicode.Is(unicode.Cf, r) {
+			continue
+		}
+		if strings.ContainsRune("=+-@＝＋－＠", r) {
+			return "'" + text
+		}
+		break
+	}
+	return text
+}
 
 func exportCSV(w io.Writer, sessions []storage.WorkSession, leave []storage.LeaveEntry) error {
 	writer := csv.NewWriter(w)
-	defer writer.Flush()
 
-	// Header
 	writer.Write([]string{"Date", "Start", "End", "Break (min)", "Hours", "Note", "Leave Type", "Leave Hours", "Project"})
 
 	for _, s := range sessions {
@@ -739,19 +750,20 @@ func exportCSV(w io.Writer, sessions []storage.WorkSession, leave []storage.Leav
 			endStr,
 			strconv.Itoa(s.BreakMinutes),
 			fmt.Sprintf("%.2f", hours),
-			s.Note,
+			csvText(s.Note),
 			"",
 			"",
-			s.Project,
+			csvText(s.Project),
 		})
 	}
 	for _, e := range leave {
 		writer.Write([]string{
-			e.Date.Format("2006-01-02"), "", "", "", "", e.Note,
-			string(e.Type), fmt.Sprintf("%.2f", e.Hours()), "",
+			e.Date.Format("2006-01-02"), "", "", "", "", csvText(e.Note),
+			csvText(string(e.Type)), fmt.Sprintf("%.2f", e.Hours()), "",
 		})
 	}
-	return nil
+	writer.Flush()
+	return writer.Error()
 }
 
 func exportJSON(w io.Writer, sessions []storage.WorkSession, leave []storage.LeaveEntry) error {

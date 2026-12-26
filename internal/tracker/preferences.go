@@ -3,16 +3,36 @@ package tracker
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"time"
 
 	"github.com/kairos/internal/holidays"
+	"github.com/kairos/internal/storage"
 	"github.com/kairos/internal/work"
 )
 
-// CheckPreference validates a transferred preference without changing the
+// CheckPreferences validates transferred settings without changing the
 // current week, holiday calendar or leave names. Keep unknown settings for
 // newer versions. The transfer reader limits their size too.
-func CheckPreference(name string, value json.RawMessage) error {
+func CheckPreferences(s *storage.Snapshot) error {
+	types := make(map[work.LeaveType]bool)
+	for _, id := range work.LeaveTypes {
+		types[id] = true
+	}
+	for name, value := range s.Preferences {
+		if err := checkPreference(name, value, types); err != nil {
+			return fmt.Errorf("invalid %q preference: %w", name, err)
+		}
+	}
+	for _, row := range s.Leave {
+		if !types[work.LeaveType(row.Type)] {
+			return fmt.Errorf("leave on %s has an unknown type", row.Date)
+		}
+	}
+	return nil
+}
+
+func checkPreference(name string, value json.RawMessage, types map[work.LeaveType]bool) error {
 	switch name {
 	case formatPreference:
 		var f *Format
@@ -46,6 +66,8 @@ func CheckPreference(name string, value json.RawMessage) error {
 			if err := a.checkRules(time.UTC, time.Time{}); err != nil {
 				return err
 			}
+			// Removed accounts still name historical leave.
+			types[a.Type] = true
 		}
 	case balancePreference:
 		// Older files omit the date, which defaults to the current week's start.

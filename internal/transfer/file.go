@@ -130,10 +130,8 @@ func (c *Contents) check() error {
 	if err := c.Settings.Check(); err != nil {
 		return err
 	}
-	for name, value := range c.Hours.Preferences {
-		if err := tracker.CheckPreference(name, value); err != nil {
-			return fmt.Errorf("invalid %q preference: %w", name, err)
-		}
+	if err := c.Hours.Check(); err != nil {
+		return err
 	}
-	return c.Hours.Check()
+	return tracker.CheckPreferences(c.Hours)
 }

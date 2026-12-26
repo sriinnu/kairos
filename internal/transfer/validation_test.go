@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/kairos/internal/storage"
 	"github.com/kairos/internal/tracker"
 	"github.com/kairos/internal/work"
 )
@@ -100,6 +101,7 @@ func TestInvalidPreferencesNeverReachStorage(t *testing.T) {
 	for _, bad := range []struct{ name, value string }{
 		{"format", `"wrong"`}, {"format", `{"firstDay":7}`}, {"format", `{"firstDay":-1}`},
 		{"country", `{"country":"invalid"}`}, {"country", `[]`},
+		{"leave_accounts", `[{"type":"leave-<b>"}]`}, {"leave_accounts", `[{"type":"leave-"}]`},
 		{"leave_accounts", `{}`}, {"leave_accounts", `[{"type":"vacation","yearlySeconds":-1}]`},
 		{"balance", `{"since":"2026-02-31"}`}, {"balance", `{"seconds":"invalid"}`},
 		{"limits", `{"early":-1}`}, {"limits", `null`},
@@ -154,5 +156,27 @@ func TestTransferPreferencesLoadAfterRestart(t *testing.T) {
 	home.must(tr.Load(now))
 	if tr.Format().FirstDay != time.Friday || string(home.snapshot().Preferences["future"]) != `{"enabled":true}` {
 		t.Fatal("lost preferences")
+	}
+}
+
+func TestTransferLeaveTypes(t *testing.T) {
+	source := newComputer(t)
+	source.must(source.db.InsertLeave([]storage.LeaveEntry{{Date: now, Type: work.LeaveVacation, Minutes: 60}}))
+	c, err := Read(source.export())
+	source.must(err)
+	c.Hours.Preferences = map[string]json.RawMessage{accountsPreference: json.RawMessage(`[{"type":"leave-café","name":"Old name","removed":true}]`)}
+	for _, tc := range []struct {
+		id    string
+		valid bool
+	}{
+		{"sick", true}, {"leave-café", true}, {"leave-missing", false},
+		{"<b>Day</b>", false}, {"unknown", false}, {"leave-<b>", false},
+	} {
+		c.Hours.Leave[0].Type = tc.id
+		file, err := c.encode()
+		source.must(err)
+		if _, err := Read(file); (err == nil) != tc.valid {
+			t.Errorf("leave type %q, want valid=%t, got error %v", tc.id, tc.valid, err)
+		}
 	}
 }

@@ -2,6 +2,7 @@ package work
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"sync"
 	"unicode"
@@ -53,6 +54,15 @@ func NewLeaveType(name string) LeaveType {
 // BuiltIn is false for types that someone added.
 func (t LeaveType) BuiltIn() bool {
 	return !strings.HasPrefix(string(t), addedLeave)
+}
+
+// Valid checks the stored ID independently of the current display name.
+func (t LeaveType) Valid() bool {
+	id, custom := strings.CutPrefix(string(t), addedLeave)
+	if custom {
+		return id != "" && NewLeaveType(id) == t
+	}
+	return slices.Contains(LeaveTypes, t)
 }
 
 // Label returns the name shown to the user.

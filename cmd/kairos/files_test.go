@@ -4,12 +4,15 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/kairos/internal/config"
 	"github.com/kairos/internal/storage"
+	"github.com/kairos/internal/tracker"
 	"github.com/kairos/internal/transfer"
+	"github.com/kairos/internal/work"
 	"github.com/spf13/cobra"
 )
 
@@ -123,6 +126,64 @@ func TestRecoveryWithUnreadablePreferences(t *testing.T) {
 				t.Fatalf("reopening after %s: %v", cmd.Name(), err)
 			}
 			db.Close()
+		})
+	}
+}
+
+func TestImportedLeaveHTML(t *testing.T) {
+	isolatedCLI(t)
+	old := work.FirstDay()
+	t.Cleanup(func() { work.SetFirstDay(old); work.SetLeaveNames(nil) })
+	if err := rootCmd.PersistentPreRunE(statusCmd, nil); err != nil {
+		t.Fatal(err)
+	}
+	now := cfg.Now()
+	a := tracker.Account{Type: "leave-study", Name: "Study <b>Day</b> & café"}
+	if err := db.SetPreference("leave_accounts", []tracker.Account{a}); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.InsertLeave([]storage.LeaveEntry{{Date: now, Type: a.Type, Minutes: 60}}); err != nil {
+		t.Fatal(err)
+	}
+	k := allData()
+	file, err := k.Export(nil, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := k.Import(file, transfer.Options{Mode: transfer.Replace}, nil, now); err != nil {
+		t.Fatal(err)
+	}
+	if err := trackerService.Load(now); err != nil {
+		t.Fatal(err)
+	}
+	if a.Type.Label() != a.Name {
+		t.Fatal("import changed the original name")
+	}
+	for _, tc := range []struct {
+		command *cobra.Command
+		want    string
+	}{
+		{exportCmd, "Study &lt;b&gt;Day&lt;/b&gt; &amp; café"},
+		{visualizeCmd, "study &lt;b&gt;day&lt;/b&gt; &amp; café"},
+	} {
+		t.Run(tc.command.Name(), func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "report.html")
+			cmd := &cobra.Command{}
+			cmd.Flags().String("output", path, "")
+			if err := tc.command.RunE(cmd, []string{"html"}); err != nil {
+				t.Fatal(err)
+			}
+			data, err := os.ReadFile(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			page := string(data)
+			if !strings.Contains(page, "Content-Security-Policy") || !strings.Contains(page, "default-src 'none'") {
+				t.Error("missing report content policy")
+			}
+			if strings.Contains(page, "<b>") || !strings.Contains(page, tc.want) {
+				t.Errorf("expected literal leave label %q", tc.want)
+			}
 		})
 	}
 }

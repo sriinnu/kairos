@@ -2,10 +2,12 @@ package visualization
 
 import (
 	"fmt"
+	"html"
 	"math"
 	"strings"
 	"time"
 
+	"github.com/kairos/internal/report"
 	"github.com/kairos/internal/tracker"
 )
 
@@ -158,7 +160,7 @@ func (v *Visualizer) GenerateHTMLReport(dayProgress *tracker.DayProgress, weekPr
 	return fmt.Sprintf(`<!DOCTYPE html>
 <html>
 <head>
-  <meta charset="UTF-8">
+  `+report.HTMLMeta+`
   <title>Kairos - Work Hours Report</title>
   <style>
     body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; margin: 40px; background: #f5f7fa; }
@@ -239,7 +241,7 @@ func (v *Visualizer) formatDailyRows(progress *tracker.WeekProgress) string {
 		hours := progress.DaysWorked[dayKey]
 		leave := ""
 		for _, e := range progress.OnDay(day) {
-			leave += fmt.Sprintf(" + %.2f %s", e.Hours(), strings.ToLower(e.Type.Label()))
+			leave += fmt.Sprintf(" + %.2f %s", e.Hours(), html.EscapeString(strings.ToLower(e.Type.Label())))
 		}
 		rows = append(rows, fmt.Sprintf("<tr><td>%s</td><td>%.2f hours%s</td></tr>", dayNames[i], hours, leave))
 	}

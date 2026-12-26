@@ -5,6 +5,7 @@ import (
 	"encoding/csv"
 	"encoding/json"
 	"fmt"
+	"html"
 	"io"
 	"math"
 	"os"
@@ -844,9 +845,11 @@ func exportHTML(w io.Writer, sessions []storage.WorkSession, leave []storage.Lea
 		}
 	}
 
-	html := fmt.Sprintf(`<!DOCTYPE html>
+	var out strings.Builder
+	fmt.Fprintf(&out, `<!DOCTYPE html>
 <html>
 <head>
+  `+report.HTMLMeta+`
     <title>Kairos Report</title>
     <style>
         body { font-family: system-ui, sans-serif; max-width: 800px; margin: 40px auto; padding: 20px; }
@@ -871,25 +874,25 @@ func exportHTML(w io.Writer, sessions []storage.WorkSession, leave []storage.Lea
 `, start.Format("Jan 2, 2006"), end.Format("Jan 2, 2006"), totalHours, len(sessions))
 
 	for date, hours := range byDate {
-		html += fmt.Sprintf("        <tr><td>%s</td><td>%.2f</td></tr>\n", date, hours)
+		fmt.Fprintf(&out, "        <tr><td>%s</td><td>%.2f</td></tr>\n", date, hours)
 	}
 
-	html += "    </table>\n"
+	out.WriteString("    </table>\n")
 	if len(leave) > 0 {
-		html += "    <h2>Leave</h2>\n    <table>\n        <tr><th>Date</th><th>Type</th><th>Time</th><th>Hours</th></tr>\n"
+		out.WriteString("    <h2>Leave</h2>\n    <table>\n        <tr><th>Date</th><th>Type</th><th>Time</th><th>Hours</th></tr>\n")
 		for _, e := range leave {
 			when := ""
 			if e.Timed() {
 				when = e.Start + " - " + e.End
 			}
-			html += fmt.Sprintf("        <tr><td>%s</td><td>%s</td><td>%s</td><td>%.2f</td></tr>\n", e.Date.Format("2006-01-02"), e.Type.Label(), when, e.Hours())
+			fmt.Fprintf(&out, "        <tr><td>%s</td><td>%s</td><td>%s</td><td>%.2f</td></tr>\n", e.Date.Format("2006-01-02"), html.EscapeString(e.Type.Label()), html.EscapeString(when), e.Hours())
 		}
-		html += "    </table>\n"
+		out.WriteString("    </table>\n")
 	}
-	html += `</body>
-</html>`
+	out.WriteString(`</body>
+</html>`)
 
-	_, err := w.Write([]byte(html))
+	_, err := io.WriteString(w, out.String())
 	return err
 }
 

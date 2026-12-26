@@ -196,7 +196,7 @@ func (t *Tracker) checkAccount(a *Account, now time.Time) error {
 }
 
 func (a *Account) checkRules(loc *time.Location, now time.Time) error {
-	if a.Type.BuiltIn() && !slices.Contains(work.LeaveTypes, a.Type) {
+	if !a.Type.Valid() {
 		return fmt.Errorf("there is no leave of the type %q", a.Type)
 	}
 

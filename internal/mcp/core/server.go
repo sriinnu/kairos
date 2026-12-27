@@ -24,12 +24,13 @@ import (
 )
 
 const (
-	BearerChallenge = `Bearer realm="Kairos"`
-	modernVersion   = "2026-07-28"
-	newestLegacy    = "2025-11-25"
-	serverName      = "kairos-mcp"
-	serverVersion   = "1.1.0"
-	maxRequestSize  = 1 << 20
+	BearerChallenge   = `Bearer realm="Kairos"`
+	modernVersion     = "2026-07-28"
+	newestLegacy      = "2025-11-25"
+	serverName        = "kairos-mcp"
+	serverVersion     = "1.1.0"
+	maxRequestSize    = 1 << 20
+	requestsPerSecond = 60
 
 	// toolsTTL is how long a client may keep the list of tools, which never
 	// changes while the server runs.
@@ -66,6 +67,10 @@ type Server struct {
 	httpServer *http.Server
 	running    bool
 	mu         sync.Mutex
+	slots      chan struct{}
+	budgetMu   sync.Mutex
+	window     time.Time
+	requests   int
 }
 
 // ToolRegistry holds all available MCP tools
@@ -86,6 +91,7 @@ func NewServer(port int) *Server {
 		Port:         port,
 		ToolRegistry: NewToolRegistry(),
 		Hooks:        make(map[string][]Handler),
+		slots:        make(chan struct{}, 4),
 	}
 }
 
@@ -142,7 +148,7 @@ func (s *Server) Start(ctx context.Context, token string) error {
 		return fmt.Errorf("can't start the MCP server: %w", err)
 	}
 	s.running = true
-	s.httpServer = &http.Server{Handler: s.handler(token), ReadHeaderTimeout: 10 * time.Second}
+	s.httpServer = &http.Server{Handler: s.handler(token), ReadHeaderTimeout: 10 * time.Second, ReadTimeout: 30 * time.Second, WriteTimeout: 30 * time.Second}
 	s.mu.Unlock()
 
 	failed := make(chan error, len(listeners))
@@ -271,6 +277,26 @@ func failure(status, code int, format string, args ...interface{}) MCPResponse {
 	return MCPResponse{Error: &MCPError{Code: code, Message: fmt.Sprintf(format, args...)}, status: status}
 }
 
+// All local clients share one bearer token and one request budget.
+func (s *Server) admit() bool {
+	s.budgetMu.Lock()
+	defer s.budgetMu.Unlock()
+	if time.Since(s.window) >= time.Second {
+		s.window = time.Now()
+		s.requests = 0
+	}
+	if s.requests >= requestsPerSecond {
+		return false
+	}
+	select {
+	case s.slots <- struct{}{}:
+		s.requests++
+		return true
+	default:
+		return false
+	}
+}
+
 func (s *Server) handleMCP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		w.Header().Set("Allow", http.MethodPost)
@@ -278,6 +304,12 @@ func (s *Server) handleMCP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if !s.admit() {
+		w.Header().Set("Retry-After", "1")
+		http.Error(w, "too many MCP requests", http.StatusTooManyRequests)
+		return
+	}
+	defer func() { <-s.slots }()
 	var body json.RawMessage
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxRequestSize)).Decode(&body); err != nil {
 		send(w, nil, failure(http.StatusBadRequest, codeParse, "the request is not valid JSON"))
@@ -485,7 +517,11 @@ func (s *Server) callTool(ctx context.Context, params map[string]interface{}) MC
 	if err != nil {
 		return failure(http.StatusOK, codeInternal, "the result can't be sent: %v", err)
 	}
-	return success(map[string]interface{}{"content": text(string(data)), "structuredContent": result, "isError": false})
+	reply := map[string]any{"content": text(string(data)), "isError": false}
+	if len(data) <= 32<<10 {
+		reply["structuredContent"] = result
+	}
+	return success(reply)
 }
 
 func text(s string) []map[string]string {

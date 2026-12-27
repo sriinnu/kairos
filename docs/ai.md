@@ -194,5 +194,32 @@ The assistant can't start or end work, or change entries. You can try a tool wit
 ```bash
 kairos mcp query consciousness aspect=current
 kairos mcp query persist action=store key=reminder value="Report is due on Friday"
-kairos mcp query persist action=list
+kairos mcp query persist action=list limit=25
+kairos mcp query persist action=search query=report limit=25 offset=0
 ```
+
+### Saved notes
+
+Kairos keeps up to 10,000 assistant notes and 32 MiB of note data per database.
+That counts the UTF-8 bytes in keys, values, categories and encoded tags. Your
+hours and the space SQLite uses to store records don't count toward that limit.
+
+- A value can use 16 KiB. Keys, categories and search queries each allow 256 bytes.
+- The MCP tool accepts up to 32 text tags of 128 bytes each. The JSON array
+  must fit in 2 KiB.
+- List and search examine up to 100 notes at a time, newest update first.
+  Use `limit` from 1 to 100 and an optional `category`. Each result page fits
+  in 128 KiB of JSON. Pass `next_offset` as `offset` with the same filters
+  until that field disappears, even after an empty search page. If you edit
+  the notes while paging, restart at zero because the order can change.
+
+Kairos never automatically deletes notes to make room. If you reach a limit,
+[back up your data](commands.md#where-everything-is-saved), then shorten or
+remove notes by key. An older note too large for a page appears with
+`omitted: true`. Use `kairos mcp query persist action=retrieve key=reminder`
+with its key to read it. Transfers also need to fit the [file limits](commands.md#another-computer).
+
+The HTTP server accepts four concurrent requests and up to 60 requests per
+second across clients sharing its token. Wait a second after HTTP 429. For
+tool results above 32 KiB, read the JSON in `content` instead of looking for
+a second copy in `structuredContent`.

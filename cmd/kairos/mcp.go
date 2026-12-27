@@ -127,7 +127,11 @@ Examples:
 		for _, arg := range args[1:] {
 			parts := splitOnce(arg, "=")
 			if len(parts) == 2 {
-				toolArgs[parts[0]] = parseValue(parts[1])
+				if toolName == "persist" && parts[0] != "limit" && parts[0] != "offset" {
+					toolArgs[parts[0]] = parts[1]
+				} else {
+					toolArgs[parts[0]] = parseValue(parts[1])
+				}
 			}
 		}
 

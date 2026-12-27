@@ -146,7 +146,7 @@ works between Windows, Mac and Linux, shows you first what will change, and can 
 
 The file isn't encrypted, so keep it to yourself. Kairos excludes API key settings and the local MCP token. Keep secrets out of notes and other exported text.
 
-Transfers support files up to 16 MiB, project names up to 100 characters and up to 50,000 assistant memories. Kairos checks the file and its settings before import. See [transfer limits and recovery](docs/commands.md#another-computer) and [where to keep your data](docs/commands.md#where-everything-is-saved).
+Transfers support files up to 16 MiB, project names up to 100 characters and up to [10,000 assistant notes](docs/ai.md#saved-notes). Kairos checks the file and its settings before import. See [transfer limits and recovery](docs/commands.md#another-computer) and [where to keep your data](docs/commands.md#where-everything-is-saved).
 
 ## In the terminal
 

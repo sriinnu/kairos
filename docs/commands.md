@@ -204,7 +204,8 @@ kairos import <file> --merge               # adds it, and counts nothing twice
 If the other computer has no hours yet, `import` brings them in right away. **Move data** on the dashboard
 does the same, and takes the colors and reminders along.
 
-Choose a regular `.kairos` file up to 16 MiB. Each list can have up to 50,000 items,
+Choose a regular `.kairos` file up to 16 MiB. You can transfer up to 10,000
+[assistant notes](ai.md#saved-notes). Other lists can have up to 50,000 items each,
 with 150,000 across all lists including breaks. Each text field or archived month can
 hold up to 1 MiB. A transfer supports 1,200 archived months and 256 preferences of
 up to 64 KiB each. JSON objects can have up to 50,000 fields, nested up to 64 levels.

@@ -17,6 +17,31 @@ import (
 	"github.com/kairos/internal/work"
 )
 
+func TestAssistantNoteLimitsOnTransfer(t *testing.T) {
+	source, dest := newComputer(t), newComputer(t)
+	c, err := Read(source.export())
+	source.must(err)
+	c.Hours.Memories = []storage.MemoryRow{{Key: "over", Value: strings.Repeat("x", 16<<10+1)}}
+	if err := c.check(); err == nil {
+		t.Fatal("accepted oversized note")
+	}
+	c.Hours.Memories = nil
+	for i := range storage.MaxMemories {
+		c.Hours.Memories = append(c.Hours.Memories, storage.MemoryRow{Key: fmt.Sprint(i)})
+	}
+	file, err := c.encode()
+	source.must(err)
+	dest.must(dest.db.EnsureMemories())
+	dest.must(dest.db.Exec("INSERT INTO memories(key,value) VALUES('local','keep')"))
+	before := dest.snapshot()
+	if _, err := dest.Import(file, Options{Mode: Merge}, nil, now); !errors.Is(err, errTooManyMemories) {
+		t.Fatalf("combined quota error: %v", err)
+	}
+	if !reflect.DeepEqual(before, dest.snapshot()) {
+		t.Fatal("rejected merge changed local data")
+	}
+}
+
 func TestTransferByteLimit(t *testing.T) {
 	home := newComputer(t)
 	home.work(12, "08:00", "10:00")

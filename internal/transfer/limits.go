@@ -94,8 +94,13 @@ func checkJSON(data []byte) error {
 }
 
 func (c *Contents) checkSizes() error {
-	if len(c.Hours.Memories) > maxItems {
+	if len(c.Hours.Memories) > maxMemories {
 		return errTooManyMemories
+	}
+	for _, m := range c.Hours.Memories {
+		if err := m.Check(); err != nil {
+			return err
+		}
 	}
 	if len(c.Archive) > 1200 {
 		return errors.New("a transfer can have at most 1,200 archived months")

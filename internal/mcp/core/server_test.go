@@ -83,6 +83,41 @@ func TestLegacyProtocol(t *testing.T) {
 	}
 }
 
+func TestRequestBudget(t *testing.T) {
+	s := newTestServer()
+	const request = `{"jsonrpc":"2.0","id":1,"method":"tools/list"}`
+	for range cap(s.slots) {
+		if !s.admit() {
+			t.Fatal("request denied early")
+		}
+	}
+	if status, _ := post(t, s, request); status != http.StatusTooManyRequests {
+		t.Fatal(status)
+	}
+	for range cap(s.slots) {
+		<-s.slots
+	}
+	s.requests = requestsPerSecond
+	s.window = time.Now()
+	if status, _ := post(t, s, request); status != http.StatusTooManyRequests {
+		t.Fatal(status)
+	}
+	s.window = time.Now().Add(-time.Second)
+	if status, _ := post(t, s, request); status != http.StatusOK || len(s.slots) != 0 {
+		t.Fatal("budget did not recover")
+	}
+}
+
+func TestLargeToolResultSentOnce(t *testing.T) {
+	word := strings.Repeat("x", 33<<10)
+	_, reply := post(t, newTestServer(), `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"echo","arguments":{"word":"`+word+`"}}}`)
+	result := reply["result"].(map[string]any)
+	data, err := json.Marshal(result)
+	if err != nil || result["structuredContent"] != nil || strings.Count(string(data), word) != 1 {
+		t.Fatal("expected one complete copy of the large result")
+	}
+}
+
 func TestToolCalls(t *testing.T) {
 	s := newTestServer()
 	_, reply := post(t, s, `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"echo","arguments":{"word":"hi"}}}`)

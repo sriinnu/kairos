@@ -76,8 +76,6 @@ type MemoryRow struct {
 	UpdatedAt string `json:"updatedAt"`
 }
 
-// createMemoriesTable is the same as in the mcp package, which creates the table
-// when it is first used.
 const createMemoriesTable = `CREATE TABLE IF NOT EXISTS memories (
 	id INTEGER PRIMARY KEY AUTOINCREMENT,
 	key TEXT NOT NULL UNIQUE,

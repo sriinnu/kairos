@@ -23,7 +23,7 @@ const (
 	// format goes up when an older Kairos would lose something from the file or
 	// read it wrong.
 	format      = 2 // 2: times of leave
-	maxMemories = maxItems
+	maxMemories = storage.MaxMemories
 )
 
 // envelope is the file. It is JSON, so that the hours can be read without Kairos

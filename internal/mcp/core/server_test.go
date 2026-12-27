@@ -3,10 +3,12 @@ package core
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -207,7 +209,7 @@ func TestOnlyThisComputer(t *testing.T) {
 		}
 	}
 
-	listeners, err := listenLocal(0)
+	listeners, err := listenLocal(0, net.Listen)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -223,6 +225,70 @@ func TestOnlyThisComputer(t *testing.T) {
 	defer cancel()
 	if err := s.Start(ctx, "local-test"); err == nil {
 		t.Error("started on a port in use")
+	}
+}
+
+func TestMCPRejectsIPv6Conflict(t *testing.T) {
+	other, err := net.Listen("tcp6", "[::1]:0")
+	if ipv6Unavailable(err) {
+		t.Skipf("IPv6 loopback unavailable: %v", err)
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	port := other.Addr().(*net.TCPAddr).Port
+	listeners, err := listenLocal(port, net.Listen)
+	other.Close()
+	for _, l := range listeners {
+		defer l.Close()
+	}
+	var cause *net.OpError
+	if !errors.As(err, &cause) || cause.Net != "tcp6" || len(listeners) != 0 {
+		t.Fatalf("expected an IPv6 bind error and no listeners, got %v and %d listeners", err, len(listeners))
+	}
+
+	both, err := listenLocal(port, net.Listen)
+	if err != nil {
+		t.Fatalf("failed startup did not release the port: %v", err)
+	}
+	for _, l := range both {
+		defer l.Close()
+	}
+	if len(both) != 2 || both[0].Addr().String() != fmt.Sprintf("127.0.0.1:%d", port) || both[1].Addr().String() != fmt.Sprintf("[::1]:%d", port) {
+		t.Fatal("MCP did not reclaim both loopback addresses on the same port")
+	}
+}
+
+func TestMCPIPv6Fallback(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		cause    error
+		fallback bool
+	}{
+		{"no address family", familyUnsupported, true},
+		{"no protocol", protocolUnsupported, true},
+		{"no loopback address", addressUnavailable, true},
+		{"access denied", os.ErrPermission, false},
+		{"other error", errors.New("unexpected failure"), false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			listeners, err := listenLocal(0, func(network, addr string) (net.Listener, error) {
+				if network == "tcp4" {
+					return net.Listen(network, addr)
+				}
+				return nil, &net.OpError{Op: "listen", Net: network, Err: os.NewSyscallError("bind", tc.cause)}
+			})
+			for _, l := range listeners {
+				defer l.Close()
+			}
+			if tc.fallback {
+				if err != nil || len(listeners) != 1 || !listeners[0].Addr().(*net.TCPAddr).IP.Equal(net.IPv4(127, 0, 0, 1)) {
+					t.Fatalf("expected IPv4 only: %v", err)
+				}
+			} else if !errors.Is(err, tc.cause) || len(listeners) != 0 {
+				t.Fatalf("bind failure was lost: %v", err)
+			}
+		})
 	}
 }
 

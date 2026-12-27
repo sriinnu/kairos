@@ -161,6 +161,12 @@ authenticated entry below. Clients that cannot send a bearer header cannot use t
 }
 ```
 
+Keep the numeric address `127.0.0.1` from `kairos mcp register`. A client using
+`localhost` can choose IPv4 or IPv6. Kairos opens both loopback addresses before
+serving, with IPv4 alone on systems without IPv6 loopback. If either address is in
+use on that port, startup fails. Stop the other server or choose a free port, then
+run `kairos mcp register` with that port and update your client URL.
+
 Start the client from that project. In Bash or zsh, the following command supplies the token to
 that client without putting its value in your command history.
 

@@ -177,9 +177,9 @@ The template uses KAIROS_MCP_TOKEN. Set it in your client environment from
 			},
 		}
 
-		data, _ := json.MarshalIndent(config, "", "  ")
-		fmt.Println(string(data))
-		return nil
+		encoder := json.NewEncoder(cmd.OutOrStdout())
+		encoder.SetIndent("", "  ")
+		return encoder.Encode(config)
 	},
 }
 

@@ -142,7 +142,7 @@ func (s *Server) Start(ctx context.Context, token string) error {
 		s.mu.Unlock()
 		return fmt.Errorf("server already running")
 	}
-	listeners, err := listenLocal(s.Port)
+	listeners, err := listenLocal(s.Port, net.Listen)
 	if err != nil {
 		s.mu.Unlock()
 		return fmt.Errorf("can't start the MCP server: %w", err)
@@ -168,19 +168,27 @@ func (s *Server) Start(ctx context.Context, token string) error {
 	}
 }
 
-// listenLocal listens on this computer's own addresses. "localhost" can mean
-// either of them, and some computers have no IPv6.
-func listenLocal(port int) ([]net.Listener, error) {
-	first, err := net.Listen("tcp", net.JoinHostPort("127.0.0.1", strconv.Itoa(port)))
+// A client using localhost may send its bearer token to either loopback address.
+// Claim both before serving unless this host has no IPv6 loopback.
+func listenLocal(port int, listen func(string, string) (net.Listener, error)) ([]net.Listener, error) {
+	first, err := listen("tcp4", net.JoinHostPort("127.0.0.1", strconv.Itoa(port)))
 	if err != nil {
 		return nil, err
 	}
-	listeners := []net.Listener{first}
 	port = first.Addr().(*net.TCPAddr).Port
-	if second, err := net.Listen("tcp", net.JoinHostPort("::1", strconv.Itoa(port))); err == nil {
-		listeners = append(listeners, second)
+	second, err := listen("tcp6", net.JoinHostPort("::1", strconv.Itoa(port)))
+	if err == nil {
+		return []net.Listener{first, second}, nil
 	}
-	return listeners, nil
+	if ipv6Unavailable(err) {
+		return []net.Listener{first}, nil
+	}
+	first.Close()
+	return nil, fmt.Errorf("cannot listen on IPv6 loopback: %w", err)
+}
+
+func ipv6Unavailable(err error) bool {
+	return errors.Is(err, familyUnsupported) || errors.Is(err, protocolUnsupported) || errors.Is(err, addressUnavailable)
 }
 
 // Stop gracefully shuts down the server

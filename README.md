@@ -167,8 +167,11 @@ and settings are in the [command reference](docs/commands.md).
 
 ## Ask about your hours
 
-`kairos ask "Can I leave now?"` answers with a language model, on your computer with Ollama or
-from OpenAI, Claude or Gemini. Set `OPENAI_API_KEY`, `ANTHROPIC_API_KEY` or `GEMINI_API_KEY` for
+`kairos ask "Can I leave now?"` uses Ollama on your computer by default. Local Ollama still
+works over HTTP. For Ollama on another machine, [set an HTTPS address](docs/ai.md#on-your-computer-with-ollama)
+with `kairos setup --interactive`.
+
+For OpenAI, Claude or Gemini, set `OPENAI_API_KEY`, `ANTHROPIC_API_KEY` or `GEMINI_API_KEY` for
 the provider you choose. The environment takes priority over an optional Kairos entry in macOS
 Keychain or Windows Credential Manager. Legacy YAML keys work only with the store disabled.
 Run `kairos config` to see the source without printing the key or contacting a provider.

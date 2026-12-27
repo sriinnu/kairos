@@ -19,7 +19,7 @@ kairos analyze     # my work patterns
 
 | Provider | Runs | |
 |---|---|---|
-| [Ollama](https://ollama.com) | On your computer | The default |
+| [Ollama](https://ollama.com) | On your computer by default, or on an HTTPS server | No API key |
 | OpenAI | In the cloud | Needs an API key |
 | Gemini | In the cloud | Needs an API key |
 | Claude | In the cloud | Needs an API key |
@@ -33,8 +33,16 @@ ollama pull llama3.2
 kairos ask "Can I leave now?"
 ```
 
-For another model or address, run `kairos setup --interactive`. Use a base address without
-embedded credentials, a query or a fragment. A remote Ollama address sends your data to that host.
+For another model or address, run `kairos setup --interactive`. HTTP works on this computer
+with `localhost`, `127.0.0.1` or `[::1]`. Every other server, including one on your home
+network, needs HTTPS. A remote server receives your question and work details such as hours and goals.
+
+If you saved a remote HTTP address in an earlier version, Kairos skips the connection.
+Run `kairos setup --interactive`, choose `ollama` and enter the server’s HTTPS base address,
+such as `https://models.example`. If the server only supports HTTP, configure HTTPS there
+or use a local Ollama installation at `http://localhost:11434`. Time tracking works without AI.
+
+Use an address without embedded credentials, a query or a fragment.
 Kairos refuses redirects on both the connection check and the model request. If your server
 redirects, configure the final trusted address directly, including the correct scheme and port.
 

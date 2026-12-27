@@ -90,7 +90,7 @@ func askSetup(in io.Reader, out io.Writer, current *config.Config, choice *setup
 				fmt.Fprintln(out)
 				return "", fmt.Errorf("setup was cancelled, so nothing was changed")
 			}
-			if answer == "" {
+			if answer == "" && now != "" {
 				return now, nil
 			}
 			problem := check(answer)
@@ -122,9 +122,10 @@ func askSetup(in io.Reader, out io.Writer, current *config.Config, choice *setup
 	if config.AIProvider(strings.ToLower(choice.provider)) == config.ProviderOllama {
 		address := current.OllamaURL
 		if config.CheckOllamaURL(address) != nil {
+			fmt.Fprintln(out, "Enter a new Ollama address. The saved address is no longer valid.")
 			address = ""
 		}
-		if choice.OllamaURL, err = ask("Address of Ollama", address, config.CheckOllamaURL); err != nil {
+		if choice.OllamaURL, err = ask("Address of Ollama (HTTPS for remote servers)", address, config.CheckOllamaURL); err != nil {
 			return false, err
 		}
 		if choice.OllamaModel, err = ask("Ollama model", current.OllamaModel, func(string) error { return nil }); err != nil {

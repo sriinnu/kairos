@@ -33,6 +33,23 @@ func TestAskSetup(t *testing.T) {
 	}
 }
 
+func TestSetupReplacesRemoteOllamaHTTP(t *testing.T) {
+	current := &config.Config{
+		TimeZone: "Europe/Vienna", AIProvider: config.ProviderOllama,
+		OllamaURL: "http://old.example", OllamaModel: "llama3.2",
+	}
+	choice := setupChoice{goal: 38.5}
+	var out strings.Builder
+	input := "\n\n\n\nhttp://other.example\nhttps://models.example\n\n\n"
+	save, err := askSetup(strings.NewReader(input), &out, current, &choice)
+	if err != nil || !save || choice.OllamaURL != "https://models.example" || choice.OllamaModel != current.OllamaModel {
+		t.Fatalf("setup did not replace the old address: %v, %v, %+v", save, err, choice)
+	}
+	if strings.Contains(out.String(), "old.example") || !strings.Contains(out.String(), "HTTPS") {
+		t.Errorf("expected safe setup guidance: %s", out.String())
+	}
+}
+
 func TestWithWeeklyHours(t *testing.T) {
 	usual := work.NewSchedule(38.5, 8.25)
 	for _, hours := range []float64{40, 37.5, 20, 33.33} {

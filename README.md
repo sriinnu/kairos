@@ -112,12 +112,16 @@ Keep the executable and the unpacked extension together. Browser setup checks th
 files and parent folders for links and write access by other users. If it refuses
 a shared folder, extract a fresh verified copy into a private directory. Back up
 your hours before moving them. Run `kairos browser install` again from the new folder
-and load that copy of the extension. Keep the folder private after registration.
+and load that copy of the extension. Installation checks the bundled files against
+the program and creates a private pairing in `extension/kairos-pairing.txt`.
+Keep the installed folder private. Share the original download instead.
 
 **2. Add the extension**
 
 Open `chrome://extensions` or `edge://extensions`, turn on **Developer mode**, choose
-**Load unpacked**, and pick the `extension` folder inside `kairos`.
+**Load unpacked**, and pick the `extension` folder inside `kairos`. After an update,
+reload the Kairos card there and check that its version matches the download,
+including the patch number.
 
 **3. Pin Kairos to the toolbar and click it**
 

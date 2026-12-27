@@ -65,8 +65,18 @@ Or by hand, with a Kairos folder of your own:
 3. Pin Kairos to the toolbar. Alt+Shift+K opens it too, unless another
    extension already uses that shortcut.
 
-Run `browser install` again if you move the program. `browser uninstall`
-removes the connection and leaves your hours alone.
+Use the program and extension from the same release. The Mac installer pairs
+them automatically. For a manual update, replace the whole extension folder and
+the program, preserve your hours, then run `./kairos browser install` again.
+Reload the Kairos card in your browser and check its version, including the
+patch number. If you moved Kairos, load the new folder.
+
+Installation checks the files against the program, then creates a private
+`kairos-pairing.txt` in this folder. Anyone who can read that file can copy
+the pairing. Never share the installed folder or serve it over HTTP. Distribute
+the original download. If the pairing is lost or exposed, reinstall from a
+verified download and reload the extension. Reinstalling invalidates the old
+pairing. `browser uninstall` revokes access and leaves your hours alone.
 
 ## How hours are counted
 

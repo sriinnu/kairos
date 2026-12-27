@@ -1,11 +1,13 @@
 package browser
 
 import (
+	"bytes"
 	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
 
+	"github.com/kairos"
 	"github.com/kairos/internal/privatefile"
 )
 
@@ -33,11 +35,34 @@ func checkInstallation(exe string) error {
 		if !info.IsDir() && !info.Mode().IsRegular() {
 			return fmt.Errorf("unexpected file or link %q", path)
 		}
-		return privatefile.CheckAccess(path, info, false)
+		if err := privatefile.CheckAccess(path, info, false); err != nil {
+			return err
+		}
+		if info.IsDir() || path == filepath.Join(ext, pairingFile) || d.Name() == ".DS_Store" {
+			return nil
+		}
+		name, err := filepath.Rel(filepath.Dir(exe), path)
+		if err != nil {
+			return err
+		}
+		want, err := kairos.Extension.ReadFile(filepath.ToSlash(name))
+		if err != nil || info.Size() != int64(len(want)) {
+			return fmt.Errorf("unexpected extension file %q", name)
+		}
+		got, err := os.ReadFile(path)
+		if err != nil || !bytes.Equal(got, want) {
+			return fmt.Errorf("extension file %q differs from this build", name)
+		}
+		return nil
 	}); err != nil {
 		return err
 	}
-	return checkProgramFile(filepath.Join(ext, "manifest.json"))
+	return fs.WalkDir(kairos.Extension, "extension", func(name string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+		return checkProgramFile(filepath.Join(filepath.Dir(exe), name))
+	})
 }
 
 func checkProgramFile(path string) error {

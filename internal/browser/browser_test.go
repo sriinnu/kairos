@@ -179,11 +179,77 @@ func TestStopRejectsBadInput(t *testing.T) {
 	}
 }
 
+func testPairing(t *testing.T) string {
+	t.Helper()
+	home := t.TempDir()
+	for _, name := range []string{"HOME", "XDG_CONFIG_HOME", "AppData"} {
+		t.Setenv(name, home)
+	}
+	dir, err := dataDir()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := pair(dir, home); err != nil {
+		t.Fatal(err)
+	}
+	key, err := os.ReadFile(filepath.Join(home, pairingFile))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(key)
+}
+
+func TestNativeRequestsRequirePairingBeforeDispatch(t *testing.T) {
+	key := testPairing(t)
+	var in, out bytes.Buffer
+	frames := []struct {
+		body  string
+		allow bool
+	}{
+		{fmt.Sprintf(`{"action":"status","clientVersion":%q,"extension":%q}`, Version, ExtensionID), false},
+		{fmt.Sprintf(`{"action":"start","clientVersion":%q,"pairToken":%q}`, Version, strings.Repeat("x", 64)), false},
+		{fmt.Sprintf(`{"action":"status","clientVersion":"0.12.2","pairToken":%q}`, key), false},
+		{fmt.Sprintf(`{"action":"exportAll","clientVersion":%q,"pairToken":%q}`, Version, key), true},
+		{`{"action":"exportAll","transfer":{"part":1}}`, false},
+	}
+	for _, frame := range frames {
+		binary.Write(&in, binary.LittleEndian, uint32(len(frame.body)))
+		in.WriteString(frame.body)
+	}
+	calls := 0
+	if err := Serve(&in, &out, func(req Request) (Response, error) {
+		calls++
+		if req.Action != "exportAll" || calls != 1 {
+			t.Fatal("unpaired request reached the service")
+		}
+		return Response{Status: &Status{}}, nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if calls != 1 || bytes.Contains(out.Bytes(), []byte(key)) {
+		t.Fatal("valid request was dropped or pairing was disclosed")
+	}
+	for i, frame := range frames {
+		var reply Response
+		size := binary.LittleEndian.Uint32(out.Next(4))
+		if err := json.Unmarshal(out.Next(int(size)), &reply); err != nil {
+			t.Fatal(err)
+		}
+		if (reply.Status != nil) != frame.allow || (!frame.allow && !strings.Contains(reply.Error, "browser install")) {
+			t.Fatalf("unexpected reply at frame %d", i)
+		}
+	}
+}
+
 func TestServeFraming(t *testing.T) {
 	f := newFixture(t)
 	f.at(0, "08:00")
+	auth := fmt.Sprintf(`"clientVersion":%q,"pairToken":%q`, Version, testPairing(t))
 	var in, out bytes.Buffer
-	for _, body := range []string{`{"action":"start"}`, `not json`, `{"action":"nope"}`} {
+	for _, body := range []string{`{"action":"start",` + auth + "}", `not json`, `{"action":"nope",` + auth + "}"} {
 		binary.Write(&in, binary.LittleEndian, uint32(len(body)))
 		in.WriteString(body)
 	}
@@ -249,9 +315,10 @@ func TestStatusRecoversLegacyLongProject(t *testing.T) {
 
 func TestServeBoundsEncodedReplies(t *testing.T) {
 	var in, out bytes.Buffer
+	body := fmt.Sprintf(`{"clientVersion":%q,"pairToken":%q}`, Version, testPairing(t))
 	for range 3 {
-		in.Write(binary.LittleEndian.AppendUint32(nil, 2))
-		in.WriteString("{}")
+		in.Write(binary.LittleEndian.AppendUint32(nil, uint32(len(body))))
+		in.WriteString(body)
 	}
 	projects := make([]string, 2500)
 	for i := range projects {

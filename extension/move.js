@@ -101,6 +101,7 @@ async function keepBrowserData(data) {
 // one connection.
 async function readExport() {
   const browser = await browserData();
+  const pairing = await nativePairing();
   const port = chrome.runtime.connectNative(HOST);
   try {
     const pieces = [];
@@ -114,7 +115,7 @@ async function readExport() {
           port.onDisconnect.removeListener(closed);
           resolve(message);
         });
-        port.postMessage({ action: 'exportAll', transfer: { part, browser } });
+        port.postMessage({ action: 'exportAll', transfer: { part, browser }, ...pairing });
       });
       ({ name, parts } = checked(reply).exportPart);
       pieces.push(Uint8Array.from(atob(reply.exportPart.data), (letter) => letter.charCodeAt(0)));

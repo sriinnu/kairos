@@ -4,6 +4,10 @@
 set -eu
 out=$(cd "$1" && pwd)
 cd "$(dirname "$0")/.."
+if [ -e extension/kairos-pairing.txt ]; then
+  echo "Package from a clean checkout without a browser pairing." >&2
+  exit 1
+fi
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 kit="$work/Kairos for Mac"

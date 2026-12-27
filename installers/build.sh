@@ -8,6 +8,10 @@ set -eu
 out=$(cd "$1" && pwd)
 exe=${2:+$(cd "$(dirname "$2")" && pwd)/$(basename "$2")}
 cd "$(dirname "$0")/.."
+if [ -e extension/kairos-pairing.txt ]; then
+  echo "Package from a clean checkout without a browser pairing." >&2
+  exit 1
+fi
 version=$(sed -n 's/.*"version": "\(.*\)".*/\1/p' extension/manifest.json)
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT

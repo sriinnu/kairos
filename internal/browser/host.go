@@ -106,11 +106,20 @@ func Serve(in io.Reader, out io.Writer, handle func(Request) (Response, error)) 
 			return err
 		}
 
-		var req Request
+		var req struct {
+			Request
+			ClientVersion string `json:"clientVersion"`
+			PairToken     string `json:"pairToken"`
+		}
 		var res Response
 		err := json.Unmarshal(body, &req)
 		if err == nil {
-			res, err = handle(req)
+			// Check every frame so reinstalling or disconnecting also revokes open ports.
+			if req.ClientVersion != Version || !paired(req.PairToken) {
+				err = fmt.Errorf("Run kairos browser install from the latest Kairos folder and reload its extension")
+			} else {
+				res, err = handle(req.Request)
+			}
 		}
 		if err != nil {
 			res = Response{Error: err.Error()}

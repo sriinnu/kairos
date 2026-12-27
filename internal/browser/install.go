@@ -175,7 +175,19 @@ func Install(exe, workDir string) error {
 	if err := privatefile.Dir(dir); err != nil {
 		return err
 	}
-	// Revoke the previous copy before pointing the host at different hours.
+	// Check every destination before revoking a working registration.
+	var dirs []string
+	if runtime.GOOS != "windows" {
+		dirs, err = hostDirs()
+		if err != nil {
+			return err
+		}
+		for _, d := range dirs {
+			if err := privatefile.EnsureDirectory(d); err != nil {
+				return err
+			}
+		}
+	}
 	if err := unpair(dir); err != nil {
 		return err
 	}
@@ -218,10 +230,6 @@ func Install(exe, workDir string) error {
 		return nil
 	}
 
-	dirs, err := hostDirs()
-	if err != nil {
-		return err
-	}
 	for _, d := range dirs {
 		if err := writeJSON(filepath.Join(d, HostName+".json"), manifest); err != nil {
 			return err
@@ -291,9 +299,6 @@ func hostDirs() ([]string, error) {
 }
 
 func writeJSON(path string, value interface{}) error {
-	if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
-		return err
-	}
 	data, err := json.MarshalIndent(value, "", "  ")
 	if err != nil {
 		return err

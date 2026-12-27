@@ -78,6 +78,15 @@ the original download. If the pairing is lost or exposed, reinstall from a
 verified download and reload the extension. Reinstalling invalidates the old
 pairing. `browser uninstall` revokes access and leaves your hours alone.
 
+On macOS, setup checks the program, extension, browser registration folders
+and their parents for access control lists (ACLs). It rejects grants that
+permit changes or pass read access to new private files, even if a separate
+rule might restrict the grant. Read-only entries without file inheritance and
+standard deny rules are fine. If setup reports an unsafe ACL, inspect the
+named path with `ls -lde "/path/from/the/error"`. Use a fresh verified copy
+in a private folder, or ask your Mac administrator to review a managed folder.
+Avoid removing system ACLs. Reinstall and reload the extension after the fix.
+
 ## How hours are counted
 
 - You can leave once the hours per day in **Settings** are worked, plus lunch and

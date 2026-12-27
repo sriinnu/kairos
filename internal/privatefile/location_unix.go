@@ -17,5 +17,5 @@ func CheckAccess(path string, info os.FileInfo, ancestor bool) error {
 	if info.Mode().Perm()&0022 != 0 && !(ancestor && info.Mode()&os.ModeSticky != 0) {
 		return fmt.Errorf("other users can change %q", path)
 	}
-	return nil
+	return checkACL(path)
 }

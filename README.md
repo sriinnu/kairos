@@ -109,7 +109,8 @@ go build -o kairos ./cmd/kairos
 ```
 
 Keep the executable and the unpacked extension together. Browser setup checks the
-files and parent folders for links and write access by other users. If it refuses
+files and parent folders for links and write access by other users. On macOS
+this includes access control lists (ACLs). If it refuses
 a shared folder, extract a fresh verified copy into a private directory. Back up
 your hours before moving them. Run `kairos browser install` again from the new folder
 and load that copy of the extension. Installation checks the bundled files against

@@ -8,6 +8,7 @@ function worker() {
   const sent = [], saved = {};
   const event = { addListener() {} };
   const ctx = vm.createContext({
+    self: { addEventListener() {} },
     importScripts: (...names) => names.forEach(load),
     fetch: async (url, options) => {
       assert.equal(url, 'kairos-pairing.txt');

@@ -19,6 +19,8 @@ func TestWindowsPathPermissions(t *testing.T) {
 		ok  bool
 	}{
 		{"(A;;FA;;;SY)(A;;FA;;;BA)(A;;FR;;;BU)", true},
+		{"(A;;FA;;;S-1-15-3-1-2-3)(A;;FA;;;S-1-15-2-1)", true},
+		{"(A;;FA;;;S-1-15-3-1-2-3)(A;;FW;;;BU)", false},
 		{"(A;;FW;;;BU)", false},
 		{"(A;;FA;;;WD)", false},
 		{"(A;;SD;;;AU)", false},

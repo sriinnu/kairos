@@ -29,6 +29,15 @@ func CheckAccess(path string, info os.FileInfo, ancestor bool) error {
 	return checkWindowsAccess(path, sd, user.User.Sid, access)
 }
 
+// Apps in a Windows sandbox get rules for their package or capability (S-1-15-2
+// and S-1-15-3), often on the whole AppData folder. Such a rule lets in no other
+// account: the person who runs the app needs access of their own as well.
+func isSandboxed(sid *windows.SID) bool {
+	appPackages := windows.SidIdentifierAuthority{Value: [6]byte{0, 0, 0, 0, 0, 15}}
+	return sid.IdentifierAuthority() == appPackages && sid.SubAuthorityCount() > 0 &&
+		(sid.SubAuthority(0) == 2 || sid.SubAuthority(0) == 3)
+}
+
 type accessPolicy int
 
 const (
@@ -43,6 +52,9 @@ func checkWindowsAccess(path string, sd *windows.SECURITY_DESCRIPTOR, user *wind
 			return false
 		}
 		if sid.Equals(user) || sid.IsWellKnown(windows.WinLocalSystemSid) || sid.IsWellKnown(windows.WinBuiltinAdministratorsSid) {
+			return true
+		}
+		if isSandboxed(sid) {
 			return true
 		}
 		// Windows can assign ownership of system folders to TrustedInstaller.

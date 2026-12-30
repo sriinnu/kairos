@@ -69,3 +69,15 @@ test('dates in the ways people write them', () => {
   assert.deepEqual(['day', 'month', 'dots', 'slashes', 'american', 'iso'].map((style) => context.writeDate('2026-03-07', style)),
     ['7 Mar 2026', 'Mar 7, 2026', '07.03.2026', '07/03/2026', '03/07/2026', '2026-03-07']);
 });
+
+test('imported and previously saved timesheet settings keep only usable choices', () => {
+  const clean = (data) => JSON.parse(JSON.stringify(context.sheetOptions(data)));
+  for (const bad of [null, [], 42, 'x', { name: {}, paper: 'legal', date: '__proto__', look: 'dark', employers: null, notes: 'false' },
+    { date: ['day'], paper: ['a4'], employers: [], signatures: 1, look: {}, extra: true }]) {
+    assert.deepEqual(clean(bad), {});
+  }
+  const valid = { name: 'Sun', employers: { '': 'Studio', 'project Demo': 'Test' }, paper: 'letter', date: 'dots', look: 'plain', entries: false, notes: true };
+  assert.deepEqual(clean(valid), valid);
+  assert.deepEqual(clean({ employers: { 'project Demo': false, '': 'Studio', other: 7 }, name: 'Sun' }),
+    { name: 'Sun', employers: { '': 'Studio' } });
+});

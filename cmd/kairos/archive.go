@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/kairos/internal/archive"
@@ -38,7 +39,7 @@ var archiveAutoCmd = &cobra.Command{
 
 		fmt.Printf("Archived %d month(s):\n", len(archived))
 		for _, f := range archived {
-			fmt.Printf("  - %s\n", f)
+			fmt.Printf("  - %s\n", terminalText(f))
 		}
 		return nil
 	},
@@ -78,7 +79,7 @@ of all your hours first and tells you how to go back.`,
 		if err := archiver.ArchiveMonth(t.Year(), t.Month(), false); err != nil {
 			return err
 		}
-		fmt.Printf("Archived %s to %s\n", t.Format("January 2006"), archivePath(historyPath, t))
+		fmt.Printf("Archived %s to %s\n", t.Format("January 2006"), terminalText(archivePath(historyPath, t)))
 		return nil
 	},
 }
@@ -106,7 +107,7 @@ func archiveAndClean(archiver *archive.Archiver, month, next time.Time) error {
 		return fmt.Errorf("the overtime balance wasn't updated: %w. To go back: kairos backup restore \"%s\"", err, copied)
 	}
 	historyPath := filepath.Join(filepath.Dir(cfg.DatabasePath), "history")
-	fmt.Printf("Archived %s to %s\n", month.Format("January 2006"), archivePath(historyPath, month))
+	fmt.Printf("Archived %s to %s\n", month.Format("January 2006"), terminalText(archivePath(historyPath, month)))
 	fmt.Println("Its sessions are no longer in the database. Leave stays, and the overtime balance is unchanged.")
 	printUndo(copied)
 	return nil
@@ -131,10 +132,21 @@ var archiveListCmd = &cobra.Command{
 
 		fmt.Println("Archived months:")
 		for _, a := range archives {
-			fmt.Printf("  %s\n", a)
+			fmt.Printf("  %s\n", terminalText(a))
 		}
 		return nil
 	},
+}
+
+// Keep Markdown line breaks while treating a lone carriage return as data.
+func printArchive(cmd *cobra.Command, markdown string) error {
+	var out strings.Builder
+	for line := range strings.SplitSeq(strings.ReplaceAll(markdown, "\r\n", "\n"), "\n") {
+		out.WriteString(terminalText(line))
+		out.WriteByte('\n')
+	}
+	_, err := fmt.Fprint(cmd.OutOrStdout(), out.String())
+	return err
 }
 
 var archiveShowCmd = &cobra.Command{
@@ -155,8 +167,7 @@ var archiveShowCmd = &cobra.Command{
 			return err
 		}
 
-		fmt.Println(content)
-		return nil
+		return printArchive(cmd, content)
 	},
 }
 
@@ -188,8 +199,7 @@ var historyCmd = &cobra.Command{
 			return nil
 		}
 
-		fmt.Println(context)
-		return nil
+		return printArchive(cmd, context)
 	},
 }
 

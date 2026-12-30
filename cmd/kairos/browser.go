@@ -20,7 +20,8 @@ var browserCmd = &cobra.Command{
 	Short: "Connect the Kairos browser extension",
 	Long: `Connect the browser extension in the extension folder to this Kairos.
 
-Run "kairos browser install" once, and again if you move the kairos program.`,
+Run "kairos browser install" after installing, moving or updating Kairos.
+Keep the installed folder private and reload the matching extension.`,
 	// Replaces the root setup: these commands need neither the AI service nor
 	// auto-archive, which prints to stdout and would break the browser connection.
 	PersistentPreRunE: func(cmd *cobra.Command, args []string) error { return nil },
@@ -101,7 +102,7 @@ func installedHours() (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return folder, os.MkdirAll(filepath.Join(folder, ".kairos"), 0755)
+	return folder, os.MkdirAll(filepath.Join(folder, ".kairos"), 0700)
 }
 
 var browserHostCmd = &cobra.Command{
@@ -109,14 +110,20 @@ var browserHostCmd = &cobra.Command{
 	Short:  "Answer the browser extension (started by the browser)",
 	Hidden: true,
 	RunE: func(cmd *cobra.Command, args []string) error {
-		service, hostDB, setupErr := openForBrowser()
-		if hostDB != nil {
-			defer hostDB.Close()
-		}
+		var service *browser.Service
+		var hostDB *storage.Database
+		defer func() {
+			if hostDB != nil {
+				hostDB.Close()
+			}
+		}()
 		return browser.Serve(os.Stdin, os.Stdout, func(req browser.Request) (browser.Response, error) {
-			// Report setup problems in the popup, where the person can see them.
-			if setupErr != nil {
-				return browser.Response{}, setupErr
+			if service == nil {
+				var err error
+				service, hostDB, err = openForBrowser()
+				if err != nil {
+					return browser.Response{}, err
+				}
 			}
 			return service.Handle(req)
 		})
@@ -147,7 +154,8 @@ func openForBrowser() (*browser.Service, *storage.Database, error) {
 	hours.SetLeaveTowardGoal(conf.LeaveTowardGoal)
 	hours.SetSchedule(conf.Schedule())
 	if err := hours.Load(conf.Now()); err != nil {
-		return nil, hostDB, err
+		hostDB.Close()
+		return nil, nil, err
 	}
 	service := browser.NewService(hostDB, hours, conf.GetLocation(), config.SaveSchedule)
 	service.SetBackups(backup.New(hostDB, conf.DatabasePath))

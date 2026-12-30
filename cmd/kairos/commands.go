@@ -5,15 +5,18 @@ import (
 	"encoding/csv"
 	"encoding/json"
 	"fmt"
+	"html"
 	"io"
 	"math"
 	"os"
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/kairos/internal/ai"
 	"github.com/kairos/internal/config"
+	"github.com/kairos/internal/privatefile"
 	"github.com/kairos/internal/report"
 	"github.com/kairos/internal/storage"
 	"github.com/kairos/internal/tracker"
@@ -81,7 +84,7 @@ var clockinCmd = &cobra.Command{
 
 		fmt.Printf("Clocked in at %s\n", session.StartTime.Format("15:04"))
 		if note != "" {
-			fmt.Printf("Note: %s\n", note)
+			fmt.Printf("Note: %s\n", terminalText(note))
 		}
 		return nil
 	},
@@ -358,7 +361,21 @@ var deleteCmd = &cobra.Command{
 }
 
 // shortID is the part of an ID that is shown, and enough to find it again.
-func shortID(id string) string { return id[:min(8, len(id))] }
+func shortID(id string) string { return terminalText(id[:min(8, len(id))]) }
+
+// Keep each saved field on one terminal line without changing the stored text.
+func terminalText(text string) string {
+	var out strings.Builder
+	for _, r := range text {
+		if work.IsDisplayControl(r) {
+			quoted := strconv.QuoteRuneToASCII(r)
+			out.WriteString(quoted[1 : len(quoted)-1])
+		} else {
+			out.WriteRune(r)
+		}
+	}
+	return out.String()
+}
 
 func describeSession(s storage.WorkSession) string {
 	text := fmt.Sprintf("%s  %s", shortID(s.ID), s.StartTime.Format("Mon 2 Jan 2006 15:04"))
@@ -368,7 +385,7 @@ func describeSession(s storage.WorkSession) string {
 		hours := s.EndTime.Sub(s.StartTime).Hours() - float64(s.BreakMinutes)/60
 		text += fmt.Sprintf("-%s  %.2fh, %dmin break", s.EndTime.Format("15:04"), hours, s.BreakMinutes)
 	}
-	if label := s.Label(); label != "" {
+	if label := terminalText(s.Label()); label != "" {
 		text += "  " + label
 	}
 	return text
@@ -398,7 +415,7 @@ var sessionsCmd = &cobra.Command{
 				duration = fmt.Sprintf("%.1fh", d)
 			}
 			note := ""
-			if label := s.Label(); label != "" {
+			if label := terminalText(s.Label()); label != "" {
 				note = " - " + label
 			}
 			status := ""
@@ -410,6 +427,11 @@ var sessionsCmd = &cobra.Command{
 		fmt.Printf("Sessions: %s\n", strings.Join(lines, " | "))
 		return nil
 	},
+}
+
+func printAIResponse(cmd *cobra.Command, text string) error {
+	_, err := fmt.Fprintln(cmd.OutOrStdout(), terminalText(text))
+	return err
 }
 
 var askCmd = &cobra.Command{
@@ -437,8 +459,7 @@ var askCmd = &cobra.Command{
 			return err
 		}
 
-		fmt.Println(answer)
-		return nil
+		return printAIResponse(cmd, answer)
 	},
 }
 
@@ -462,8 +483,7 @@ var predictCmd = &cobra.Command{
 			return err
 		}
 
-		fmt.Println(prediction)
-		return nil
+		return printAIResponse(cmd, prediction)
 	},
 }
 
@@ -482,8 +502,7 @@ var analyzeCmd = &cobra.Command{
 			return err
 		}
 
-		fmt.Println(analysis)
-		return nil
+		return printAIResponse(cmd, analysis)
 	},
 }
 
@@ -496,13 +515,13 @@ var configCmd = &cobra.Command{
 		if config.CheckOllamaURL(address) != nil {
 			address = "(invalid address)"
 		}
-		fmt.Printf("Config: DB=%s | Ollama=%s (%s)\n", cfg.DatabasePath, address, cfg.OllamaModel)
+		fmt.Fprintf(cmd.OutOrStdout(), "Config: DB=%s | Ollama=%s (%s)\n", terminalText(cfg.DatabasePath), terminalText(address), terminalText(cfg.OllamaModel))
 		fmt.Fprintln(cmd.OutOrStdout(), aiConnectionSummary(cfg))
 		fmt.Printf("Rules: Weekly: %.2fh | %s\n", cfg.WeeklyGoal, cfg.Schedule())
 		if from := trackerService.PlanFrom(); from.After(cfg.Now()) {
 			fmt.Printf("       These hours start on %s\n", from.Format("2 Jan 2006"))
 		}
-		fmt.Printf("Leave: Counts toward weekly goal: %v | Vacation days per year: %s\n", cfg.LeaveTowardGoal, formatDays(cfg.VacationDays))
+		fmt.Printf("Leave: Counts toward weekly goal: %v | Vacation days per year: %s\n", terminalText(fmt.Sprint(cfg.LeaveTowardGoal)), formatDays(cfg.VacationDays))
 		return nil
 	},
 }
@@ -610,35 +629,29 @@ Examples:
 			return err
 		}
 
-		var output io.Writer
-		if outputPath != "" {
-			f, err := os.Create(outputPath)
-			if err != nil {
+		write := func(output io.Writer) error {
+			switch format {
+			case "md", "markdown":
+				r, err := report.Build(db, startDate, endDate)
+				if err != nil {
+					return err
+				}
+				_, err = io.WriteString(output, r.Markdown())
 				return err
+			case "csv":
+				return exportCSV(output, sessions, leave)
+			case "json":
+				return exportJSON(output, sessions, leave)
+			case "html":
+				return exportHTML(output, sessions, leave, startDate, endDate)
+			default:
+				return fmt.Errorf("unknown format: %s (use md, csv, json, or html)", format)
 			}
-			defer f.Close()
-			output = f
-		} else {
-			output = os.Stdout
 		}
-
-		switch format {
-		case "md", "markdown":
-			r, err := report.Build(db, startDate, endDate)
-			if err != nil {
-				return err
-			}
-			_, err = io.WriteString(output, r.Markdown())
-			return err
-		case "csv":
-			return exportCSV(output, sessions, leave)
-		case "json":
-			return exportJSON(output, sessions, leave)
-		case "html":
-			return exportHTML(output, sessions, leave, startDate, endDate)
-		default:
-			return fmt.Errorf("unknown format: %s (use md, csv, json, or html)", format)
+		if outputPath == "" {
+			return write(os.Stdout)
 		}
+		return privatefile.WriteReport(outputPath, write)
 	},
 }
 
@@ -715,13 +728,23 @@ Examples:
 	},
 }
 
-// Export helper functions
+// CSV quoting preserves field boundaries but spreadsheets can still evaluate formulas.
+func csvText(text string) string {
+	for _, r := range text {
+		if unicode.IsSpace(r) || unicode.IsControl(r) || unicode.Is(unicode.Cf, r) {
+			continue
+		}
+		if strings.ContainsRune("=+-@＝＋－＠", r) {
+			return "'" + text
+		}
+		break
+	}
+	return text
+}
 
 func exportCSV(w io.Writer, sessions []storage.WorkSession, leave []storage.LeaveEntry) error {
 	writer := csv.NewWriter(w)
-	defer writer.Flush()
 
-	// Header
 	writer.Write([]string{"Date", "Start", "End", "Break (min)", "Hours", "Note", "Leave Type", "Leave Hours", "Project"})
 
 	for _, s := range sessions {
@@ -739,19 +762,20 @@ func exportCSV(w io.Writer, sessions []storage.WorkSession, leave []storage.Leav
 			endStr,
 			strconv.Itoa(s.BreakMinutes),
 			fmt.Sprintf("%.2f", hours),
-			s.Note,
+			csvText(s.Note),
 			"",
 			"",
-			s.Project,
+			csvText(s.Project),
 		})
 	}
 	for _, e := range leave {
 		writer.Write([]string{
-			e.Date.Format("2006-01-02"), "", "", "", "", e.Note,
-			string(e.Type), fmt.Sprintf("%.2f", e.Hours()), "",
+			e.Date.Format("2006-01-02"), "", "", "", "", csvText(e.Note),
+			csvText(string(e.Type)), fmt.Sprintf("%.2f", e.Hours()), "",
 		})
 	}
-	return nil
+	writer.Flush()
+	return writer.Error()
 }
 
 func exportJSON(w io.Writer, sessions []storage.WorkSession, leave []storage.LeaveEntry) error {
@@ -823,9 +847,11 @@ func exportHTML(w io.Writer, sessions []storage.WorkSession, leave []storage.Lea
 		}
 	}
 
-	html := fmt.Sprintf(`<!DOCTYPE html>
+	var out strings.Builder
+	fmt.Fprintf(&out, `<!DOCTYPE html>
 <html>
 <head>
+  `+report.HTMLMeta+`
     <title>Kairos Report</title>
     <style>
         body { font-family: system-ui, sans-serif; max-width: 800px; margin: 40px auto; padding: 20px; }
@@ -850,25 +876,25 @@ func exportHTML(w io.Writer, sessions []storage.WorkSession, leave []storage.Lea
 `, start.Format("Jan 2, 2006"), end.Format("Jan 2, 2006"), totalHours, len(sessions))
 
 	for date, hours := range byDate {
-		html += fmt.Sprintf("        <tr><td>%s</td><td>%.2f</td></tr>\n", date, hours)
+		fmt.Fprintf(&out, "        <tr><td>%s</td><td>%.2f</td></tr>\n", date, hours)
 	}
 
-	html += "    </table>\n"
+	out.WriteString("    </table>\n")
 	if len(leave) > 0 {
-		html += "    <h2>Leave</h2>\n    <table>\n        <tr><th>Date</th><th>Type</th><th>Time</th><th>Hours</th></tr>\n"
+		out.WriteString("    <h2>Leave</h2>\n    <table>\n        <tr><th>Date</th><th>Type</th><th>Time</th><th>Hours</th></tr>\n")
 		for _, e := range leave {
 			when := ""
 			if e.Timed() {
 				when = e.Start + " - " + e.End
 			}
-			html += fmt.Sprintf("        <tr><td>%s</td><td>%s</td><td>%s</td><td>%.2f</td></tr>\n", e.Date.Format("2006-01-02"), e.Type.Label(), when, e.Hours())
+			fmt.Fprintf(&out, "        <tr><td>%s</td><td>%s</td><td>%s</td><td>%.2f</td></tr>\n", e.Date.Format("2006-01-02"), html.EscapeString(e.Type.Label()), html.EscapeString(when), e.Hours())
 		}
-		html += "    </table>\n"
+		out.WriteString("    </table>\n")
 	}
-	html += `</body>
-</html>`
+	out.WriteString(`</body>
+</html>`)
 
-	_, err := w.Write([]byte(html))
+	_, err := io.WriteString(w, out.String())
 	return err
 }
 

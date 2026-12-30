@@ -11,6 +11,10 @@ import (
 	"github.com/kairos/internal/work"
 )
 
+// HTMLMeta keeps standalone reports offline while allowing their inline styles.
+const HTMLMeta = `<meta charset="UTF-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">`
+
 // Report covers the days From to To, inclusive. A session belongs to the day it
 // started, and only ended sessions are counted.
 type Report struct {

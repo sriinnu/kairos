@@ -157,6 +157,19 @@ kairos visualize week > week.svg           # a picture, also month
 kairos visualize html -o report.html
 ```
 
+On macOS and Linux, `-o` writes a private report (mode `0600`) and replaces an existing report
+only after the new file is complete. Choose a regular file you own without links. On Windows,
+Kairos creates the report with a protected access list and refuses to replace a shared file.
+With shell redirection (`>`), the shell sets file permissions.
+
+In CSV, Kairos prefixes formula-like text with an apostrophe so a spreadsheet treats it as text.
+The apostrophe can be visible in a text editor. Your original notes and project names stay
+unchanged. Use JSON for an exact copy of those strings.
+
+HTML and Markdown reports display saved names and notes as text. Use a plain text
+viewer for old or imported Markdown. Third-party viewers can load remote images
+or open links in older files.
+
 **Archive.** `archive auto` writes every past month to a Markdown file in `.kairos/history`, and
 `archive month 2026-11` one month. `archive list` and `archive show 2026-11` read them again. `--clean` asks first. With it,
 the entries of that month are then removed from the database, after a copy of everything is saved.
@@ -174,6 +187,11 @@ kairos backup restore 2027-02-01 # asks first; what you have now is saved first
 The second folder has to exist already. Kairos also saves a copy on every day you use it. It keeps 14 days, and one copy for each of the last 12
 months.
 
+Restore makes a private local copy and checks that copy before replacing your hours. If the
+check fails, the current database stays in place. Choose another backup or wait for sync to
+finish and try again. Select a regular file. A successful restore keeps the previous database
+in `backups/before-restore-*.db`.
+
 ## Another computer
 
 ```bash
@@ -185,6 +203,33 @@ kairos import <file> --merge               # adds it, and counts nothing twice
 
 If the other computer has no hours yet, `import` brings them in right away. **Move data** on the dashboard
 does the same, and takes the colors and reminders along.
+
+Choose a regular `.kairos` file up to 16 MiB. You can transfer up to 10,000
+[assistant notes](ai.md#saved-notes). Other lists can have up to 50,000 items each,
+with 150,000 across all lists including breaks. Each text field or archived month can
+hold up to 1 MiB. A transfer supports 1,200 archived months and 256 preferences of
+up to 64 KiB each. JSON objects can have up to 50,000 fields, nested up to 64 levels.
+The combined data must also fit so Kairos can save a copy for undo.
+
+Project names can have up to 100 characters, including spaces in a transfer. If preview
+rejects a name, shorten it on the source computer and export another copy. Browser status
+keeps recent suggestions when the full list would make the reply too large. It skips
+overlong names from older imports without changing the saved hours. If a browser view
+still exceeds the reply limit, use `kairos projects` or `kairos export csv -o hours.csv`.
+
+Keep custom leave accounts with their entries. Archived months containing HTML tags
+or Markdown link syntax can block import. Keep your original backup, inspect the
+named month as plain text on the source computer and remove the markup in a copy
+before exporting again. Model and leave account names must be single-line text
+without control characters. Unsupported timesheet display choices fall back to
+the local defaults. You can change them again on the timesheet page.
+
+If a transfer is rejected, the original stays on the source computer. Correct invalid
+settings there and export again. For larger histories, keep a backup and use date ranges
+with `kairos export md` for reports. Reports cannot be imported as transfers.
+If saved preferences prevent startup, use `kairos backup restore <file>` with a known-good
+database or `kairos import <file> --replace` with a trusted transfer. Both commands
+can run before Kairos loads the saved preferences.
 
 ## Browser
 
@@ -244,3 +289,13 @@ and `kairos completion --help` says where to put it.
 
 Kairos uses the `.kairos` folder next to the program, or in a folder above it. Git leaves it out, so
 your hours don't end up in a commit.
+
+For a custom `DatabasePath`, choose a private folder you own. Kairos checks the path
+before opening SQLite and leaves the permissions of a custom parent folder alone.
+Avoid links, shared writable folders and extra access grants. On Windows, the database
+folder must also keep new SQLite files private. Kairos refuses data files and folders
+that grant access to other ordinary accounts.
+
+If opening the database fails, quit Kairos and its browser host. Keep a backup of the
+entire folder, including any SQLite journal files. Copy it to a private location,
+update `DatabasePath` if needed and check `kairos status` before retiring the old copy.

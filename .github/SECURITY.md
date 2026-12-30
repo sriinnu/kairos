@@ -24,3 +24,9 @@ Fixes go into the newest version. Older versions don't get separate fixes.
   application's login credentials. Revoke and replace any key exposed by a previous version,
   shared file or log. Check the new source with `kairos config` and restart any MCP server.
 - Exports and backups hold your complete hours and aren't encrypted. Keep them somewhere private.
+  On macOS and Linux, Kairos uses owner-only permissions for new data files (0600) and its
+  data folders (0700). Opening the default database also restricts earlier Kairos backups and
+  monthly archives in `.kairos`. Check permissions separately for older copies in custom and
+  synced folders. Kairos leaves the permissions of your shared backup folder alone.
+  If a link or ownership check fails, keep the original and make a regular, user-owned copy
+  in a private folder before retrying.

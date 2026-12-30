@@ -133,3 +133,23 @@ function usualIn(country) {
   const letter = ['US', 'CA', 'MX', 'PH', 'CL', 'CO', 'VE', 'PR', 'CR', 'GT', 'PA', 'DO', 'SV', 'NI'].includes(country);
   return { date, paper: letter ? 'letter' : 'a4' };
 }
+
+const PAPERS = { a4: ['210mm', '297mm'], letter: ['8.5in', '11in'] };
+const TICKS = ['signatures', 'overtime', 'kinds', 'notes', 'entries', 'projects'];
+
+// A transfer and an older local profile can both predate the current options.
+function sheetOptions(saved) {
+  const clean = {};
+  if (!saved || typeof saved !== 'object' || Array.isArray(saved)) return clean;
+  for (const key of TICKS) if (typeof saved[key] === 'boolean') clean[key] = saved[key];
+  if (typeof saved.name === 'string') clean.name = saved.name;
+  if (['plain', 'color'].includes(saved.look)) clean.look = saved.look;
+  if (typeof saved.paper === 'string' && Object.hasOwn(PAPERS, saved.paper)) clean.paper = saved.paper;
+  if (typeof saved.date === 'string' && Object.hasOwn(DATES, saved.date)) clean.date = saved.date;
+  const employers = saved.employers;
+  if (employers && typeof employers === 'object' && !Array.isArray(employers)) {
+    clean.employers = Object.fromEntries(Object.entries(employers).filter(([key, value]) =>
+      (key === '' || key.startsWith('project ')) && typeof value === 'string'));
+  }
+  return clean;
+}

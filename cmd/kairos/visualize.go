@@ -2,8 +2,8 @@ package main
 
 import (
 	"fmt"
-	"os"
 
+	"github.com/kairos/internal/privatefile"
 	"github.com/kairos/internal/visualization"
 	"github.com/spf13/cobra"
 )
@@ -68,7 +68,7 @@ func generateHTMLReport(output string) error {
 	html := visualizer.GenerateHTMLReport(dayProgress, weekProgress)
 
 	if output != "" {
-		return os.WriteFile(output, []byte(html), 0644)
+		return privatefile.Write(output, html)
 	}
 
 	fmt.Println(html)

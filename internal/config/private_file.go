@@ -6,6 +6,8 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+
+	"github.com/kairos/internal/privatefile"
 )
 
 // Pin the directory for the whole read/modify/rename. A path swap must not
@@ -19,12 +21,15 @@ func configDir(path string) (*os.Root, error) {
 	if !before.IsDir() {
 		return nil, errors.New("config directory must be a real directory")
 	}
+	if err := privatefile.CheckDataDirectory(dir); err != nil {
+		return nil, err
+	}
 	root, err := os.OpenRoot(dir)
 	if err != nil {
 		return nil, err
 	}
 	info, err := root.Stat(".")
-	if err != nil || !os.SameFile(before, info) || !privateDirectory(info) {
+	if err != nil || !os.SameFile(before, info) {
 		root.Close()
 		return nil, errors.New("unsafe config directory; check ownership and write permissions")
 	}
@@ -49,7 +54,7 @@ func readConfigAt(dir *os.Root, name string) ([]byte, os.FileInfo, error) {
 	if !before.Mode().IsRegular() {
 		return nil, nil, errors.New("config.yaml must be a regular file, not a symlink")
 	}
-	f, err := dir.OpenFile(name, os.O_RDONLY|configOpenFlags, 0)
+	f, err := dir.OpenFile(name, os.O_RDONLY|privatefile.OpenFlags, 0)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -58,7 +63,7 @@ func readConfigAt(dir *os.Root, name string) ([]byte, os.FileInfo, error) {
 	if err != nil || !os.SameFile(before, info) || !info.Mode().IsRegular() {
 		return nil, nil, errors.New("config.yaml changed while opening it")
 	}
-	if err := restrictConfigFile(f, info); err != nil {
+	if err := privatefile.Restrict(f, info); err != nil {
 		return nil, nil, err
 	}
 	data, err := io.ReadAll(f)
@@ -81,7 +86,7 @@ func replacePrivateConfig(dir *os.Root, name string, previous os.FileInfo, data 
 	if err != nil {
 		return err
 	}
-	if err := restrictConfigFile(f, info); err != nil {
+	if err := privatefile.Restrict(f, info); err != nil {
 		return err
 	}
 	if _, err := f.Write(data); err != nil {

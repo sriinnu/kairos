@@ -6,6 +6,26 @@ import (
 	"testing"
 )
 
+func TestOllamaTransportPolicy(t *testing.T) {
+	for _, address := range []string{
+		"http://localhost:11434", "http://LOCALHOST", "http://127.0.0.1",
+		"http://127.0.0.2:11434", "http://[::1]:11434", "https://models.example/ollama",
+	} {
+		if err := CheckOllamaURL(address); err != nil {
+			t.Errorf("%s: %v", address, err)
+		}
+	}
+	for _, address := range []string{
+		"http://models.example", "http://localhost.example", "http://192.168.1.5:11434",
+		"http://[2001:db8::1]", "http://0.0.0.0", "http://[::]", "http://127.0.0.1.example",
+		"https://user@models.example", "http://localhost:11434?", "http://localhost#",
+	} {
+		if CheckOllamaURL(address) == nil {
+			t.Errorf("accepted %s", address)
+		}
+	}
+}
+
 func TestGetAPIKey(t *testing.T) {
 	for _, env := range []string{"OPENAI_API_KEY", "ANTHROPIC_API_KEY", "GEMINI_API_KEY"} {
 		t.Setenv(env, "")

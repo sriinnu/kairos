@@ -1,20 +1,27 @@
 package browser
 
 import (
+	"crypto/rand"
+	"crypto/sha256"
+	"crypto/subtle"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
+
+	"github.com/kairos/internal/privatefile"
 )
 
 const (
 	// HostName is the name the extension connects to (see extension/background.js).
 	HostName = "com.kairos.host"
-	// ExtensionID follows from "key" in extension/manifest.json. Only this
-	// extension may talk to Kairos.
+	// ExtensionID routes native messages. The manifest key is public.
 	ExtensionID = "hegpmkahfkefmbckocmhdnlhmmcfejkm"
+	pairingFile = "kairos-pairing.txt"
+	pairingHash = "pairing.sha256"
 
 	// The stores give the extension IDs of their own. Each is known once the package
 	// is uploaded as a draft, before anyone can install it. Fill it in then, and
@@ -23,7 +30,7 @@ const (
 	EdgeStoreID   = ""
 
 	// Version is the one in extension/manifest.json. The extension compares them.
-	Version = "0.12.2"
+	Version = "0.12.3"
 )
 
 // Extensions are the IDs that may talk to Kairos.
@@ -115,10 +122,73 @@ func Connected() (exe string, ok bool) {
 	return "", false
 }
 
-// Install registers exe with Chrome, Edge and Chromium for the current user.
-func Install(exe, workDir string) error {
+// The browser can reuse an unpacked extension's ID and storage. Keep the
+// credential in the verified installation and only its digest in host state.
+func pair(dir, ext string) error {
+	var key [32]byte
+	if _, err := rand.Read(key[:]); err != nil {
+		return err
+	}
+	token := hex.EncodeToString(key[:])
+	if err := privatefile.Write(filepath.Join(ext, pairingFile), token); err != nil {
+		return err
+	}
+	sum := sha256.Sum256([]byte(token))
+	return privatefile.Write(filepath.Join(dir, pairingHash), hex.EncodeToString(sum[:]))
+}
+
+func paired(token string) bool {
+	if len(token) != 64 {
+		return false
+	}
 	dir, err := dataDir()
 	if err != nil {
+		return false
+	}
+	want, err := os.ReadFile(filepath.Join(dir, pairingHash))
+	sum := sha256.Sum256([]byte(token))
+	return err == nil && subtle.ConstantTimeCompare(want, []byte(hex.EncodeToString(sum[:]))) == 1
+}
+
+func unpair(dir string) error {
+	if err := privatefile.CheckDirectory(dir); err != nil {
+		if os.IsNotExist(err) {
+			return nil
+		}
+		return err
+	}
+	if err := os.Remove(filepath.Join(dir, pairingHash)); err != nil && !os.IsNotExist(err) {
+		return err
+	}
+	return nil
+}
+
+// Install registers exe with Chrome, Edge and Chromium for the current user.
+func Install(exe, workDir string) error {
+	if err := checkInstallation(exe); err != nil {
+		return fmt.Errorf("use a private folder containing kairos and its extension, then run kairos browser install again: %w", err)
+	}
+	dir, err := dataDir()
+	if err != nil {
+		return err
+	}
+	if err := privatefile.Dir(dir); err != nil {
+		return err
+	}
+	// Check every destination before revoking a working registration.
+	var dirs []string
+	if runtime.GOOS != "windows" {
+		dirs, err = hostDirs()
+		if err != nil {
+			return err
+		}
+		for _, d := range dirs {
+			if err := privatefile.EnsureDirectory(d); err != nil {
+				return err
+			}
+		}
+	}
+	if err := unpair(dir); err != nil {
 		return err
 	}
 	settings := Settings{WorkDir: workDir}
@@ -131,6 +201,9 @@ func Install(exe, workDir string) error {
 	}
 	if err := writeJSON(filepath.Join(dir, "settings.json"), settings); err != nil {
 		return err
+	}
+	if err := pair(dir, filepath.Join(filepath.Dir(exe), "extension")); err != nil {
+		return fmt.Errorf("could not pair the browser extension: %w", err)
 	}
 	var origins []string
 	for _, id := range Extensions() {
@@ -157,10 +230,6 @@ func Install(exe, workDir string) error {
 		return nil
 	}
 
-	dirs, err := hostDirs()
-	if err != nil {
-		return err
-	}
 	for _, d := range dirs {
 		if err := writeJSON(filepath.Join(d, HostName+".json"), manifest); err != nil {
 			return err
@@ -173,6 +242,9 @@ func Install(exe, workDir string) error {
 func Uninstall() error {
 	dir, err := dataDir()
 	if err != nil {
+		return err
+	}
+	if err := unpair(dir); err != nil {
 		return err
 	}
 	files := []string{filepath.Join(dir, "settings.json"), filepath.Join(dir, HostName+".json")}
@@ -227,12 +299,12 @@ func hostDirs() ([]string, error) {
 }
 
 func writeJSON(path string, value interface{}) error {
-	if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
-		return err
-	}
 	data, err := json.MarshalIndent(value, "", "  ")
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(path, data, 0644)
+	if err := privatefile.CheckDirectory(filepath.Dir(path)); err != nil {
+		return err
+	}
+	return privatefile.Write(path, string(data))
 }

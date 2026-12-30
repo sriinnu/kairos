@@ -1,5 +1,6 @@
 # Programs and packages
 /kairos
+/extension/kairos-pairing.txt
 /samaya
 *.exe
 *.zip

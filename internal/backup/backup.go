@@ -3,6 +3,7 @@
 package backup
 
 import (
+	"crypto/rand"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -10,6 +11,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/kairos/internal/privatefile"
 	"github.com/kairos/internal/storage"
 )
 
@@ -82,7 +84,7 @@ func (b *Backups) each(now time.Time, again bool) error {
 	if err != nil {
 		return err
 	}
-	if err := os.MkdirAll(b.Dir, 0o755); err != nil {
+	if err := privatefile.Dir(b.Dir); err != nil {
 		return fmt.Errorf("no backup: %w", err)
 	}
 	folders := []string{b.Dir}
@@ -108,11 +110,11 @@ func (b *Backups) save(folder string, now time.Time) error {
 		return fmt.Errorf("no backup, because the folder %s can't be found", folder)
 	}
 	// Nobody should find half a copy under the final name.
-	part := filepath.Join(folder, fmt.Sprintf(".kairos-%d.part", os.Getpid()))
-	defer os.Remove(part)
+	part := filepath.Join(folder, ".kairos-"+rand.Text()+".part")
 	if err := b.db.CopyTo(part); err != nil {
 		return fmt.Errorf("no backup in %s: %w", folder, err)
 	}
+	defer os.Remove(part)
 	if err := os.Rename(part, filepath.Join(folder, nameFor(now))); err != nil {
 		return fmt.Errorf("no backup: %w", err)
 	}
@@ -172,27 +174,36 @@ func List(folder string) ([]string, error) {
 // Restore puts a copy in place of the database and returns where the hours from
 // before went. It closes the database, so nothing can be read from it afterwards.
 func (b *Backups) Restore(copyPath, databasePath string, now time.Time) (before string, err error) {
-	if err := storage.CheckFile(copyPath); err != nil {
-		return "", err
-	}
-	if err := os.MkdirAll(b.Dir, 0o755); err != nil {
-		return "", err
-	}
-	before = filepath.Join(b.Dir, "before-restore-"+now.Format("2006-01-02-150405")+".db")
-	if err := b.db.CopyTo(before); err != nil {
-		return "", err
-	}
-	content, err := os.ReadFile(copyPath)
+	part, err := stageRestore(copyPath, databasePath)
 	if err != nil {
 		return "", err
 	}
-	part := databasePath + ".part"
 	defer os.Remove(part)
-	if err := os.WriteFile(part, content, 0o644); err != nil {
+	before, err = b.Before("restore", now)
+	if err != nil {
 		return "", err
 	}
 	if err := b.db.Close(); err != nil {
 		return "", err
 	}
 	return before, os.Rename(part, databasePath)
+}
+
+// Validate the exact private copy that will be installed. The original may
+// change while the recovery backup is being made, especially on synced drives.
+func stageRestore(source, destination string) (string, error) {
+	f, err := privatefile.OpenRegular(source)
+	if err != nil {
+		return "", err
+	}
+	defer f.Close()
+	part, err := privatefile.Stage(destination, f)
+	if err != nil {
+		return "", err
+	}
+	if err := storage.CheckFile(part); err != nil {
+		os.Remove(part)
+		return "", fmt.Errorf("%s is damaged or not a Kairos backup", source)
+	}
+	return part, nil
 }

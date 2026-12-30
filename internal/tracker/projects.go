@@ -1,14 +1,12 @@
 package tracker
 
 import (
-	"fmt"
 	"strings"
 	"time"
 
 	"github.com/kairos/internal/storage"
+	"github.com/kairos/internal/work"
 )
-
-const maxProjectName = 100
 
 // ProjectName tidies the name of a project or client. A name that differs only in
 // upper and lower case from one in use is taken as that one.
@@ -31,8 +29,8 @@ func (t *Tracker) ProjectName(name string) (string, error) {
 
 func tidyProject(name string) (string, error) {
 	name = strings.Join(strings.Fields(name), " ")
-	if len([]rune(name)) > maxProjectName {
-		return "", fmt.Errorf("a project name can't be longer than %d characters", maxProjectName)
+	if err := work.CheckProject(name); err != nil {
+		return "", err
 	}
 	return name, nil
 }

@@ -117,3 +117,51 @@ func TestSecondFolder(t *testing.T) {
 	check(t, b.SetFolder("", day))
 	check(t, b.Daily(day))
 }
+
+func TestRestoreUsesValidatedSnapshot(t *testing.T) {
+	dir := t.TempDir()
+	dest := filepath.Join(dir, "data.db")
+	db := open(t, dest)
+	check(t, db.InsertSession(&storage.WorkSession{StartTime: day, Note: "original"}))
+	source := filepath.Join(t.TempDir(), "synced.db")
+	check(t, db.CopyTo(source))
+	part, err := stageRestore(source, dest)
+	check(t, err)
+	defer os.Remove(part)
+	if filepath.Dir(part) != dir {
+		t.Fatal("staging and destination directories differ")
+	}
+	// The sync client replaces the selected backup after validation.
+	check(t, os.Remove(source))
+	check(t, os.WriteFile(source, []byte("different file"), 0600))
+	check(t, storage.CheckFile(part))
+	sessions, err := open(t, part).GetSessionsInRange(day, day)
+	check(t, err)
+	if len(sessions) != 1 || sessions[0].Note != "original" {
+		t.Fatal("staged snapshot changed with source")
+	}
+}
+
+func TestFailedRestorePreservesLiveDatabase(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "data.db")
+	db := open(t, path)
+	check(t, db.InsertSession(&storage.WorkSession{StartTime: day, Note: "still here"}))
+	bad := filepath.Join(dir, "invalid.db")
+	check(t, os.WriteFile(bad, []byte("damaged"), 0600))
+	for _, source := range []string{bad, dir} {
+		if _, err := New(db, path).Restore(source, path, day); err == nil {
+			t.Fatal("accepted invalid backup")
+		}
+	}
+	sessions, err := db.GetSessionsInRange(day, day)
+	check(t, err)
+	if len(sessions) != 1 || sessions[0].Note != "still here" {
+		t.Fatal("live data changed")
+	}
+	parts, err := filepath.Glob(filepath.Join(dir, "*.part"))
+	check(t, err)
+	if len(parts) != 0 {
+		t.Errorf("left temporary data %v", parts)
+	}
+}

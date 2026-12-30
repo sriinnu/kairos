@@ -1,7 +1,7 @@
 # Installers and stores
 
 `sh installers/build.sh <folder> [kairos.exe]` makes `Kairos-Setup.exe`,
-`Kairos-for-Mac.zip` and `kairos-extension-<version>.zip` for both stores.
+`Kairos-for-Mac.zip` and `kairos-extension-<version>.zip` for store preparation only.
 `sh mac/package-pkg.sh <folder>` makes `Kairos.pkg` from the zip, only on a Mac.
 
 The version is in `extension/manifest.json` and in `internal/browser/install.go`. A
@@ -24,24 +24,18 @@ test fails if they differ.
 
 ## Updates
 
-A store updates the extension by itself, the installer updates the program. Every
-answer of the program has its version. If the program is older, the extension offers
-the download. If the extension is older, it loads its files again by itself, at the
-latest after 15 minutes without an open Kairos page.
+Build from a clean checkout. The installer pairs the bundled unpacked extension
+with the native host. A source tree that has run `kairos browser install` contains
+a private pairing file and cannot be packaged. Rebuild the program after editing
+the extension, including its tests and documentation.
 
-## First time in the stores, in this order
+After an update, reload the Kairos card at `chrome://extensions` or
+`edge://extensions`. Check that its full version matches the program. If pairing
+fails, reinstall the matching release and reload its installed extension.
+See the [extension guide](../extension/README.md) for recovery.
 
-The stores give the extension IDs of their own, and the program answers only IDs it
-knows. So the IDs come before the installers:
+## Store distribution
 
-1. Upload the zip to each store as a draft, without submitting it. Copy the ID.
-   It has 32 letters. Chrome calls it Item ID. Edge has several IDs, take the one with
-   32 letters. If Edge shows it only after publishing, add it then and build once more.
-2. Put both into `ChromeStoreID` and `EdgeStoreID` in `internal/browser/install.go`.
-3. Build again, and publish the installers as a release on GitHub, with
-   `store/privacy-policy.md` at a public address.
-4. Fill in `store/listing.md` and submit.
-
-From then on the page after the installation has a button for each store instead of
-the steps with Developer mode. Everyone who added Kairos by hand removes that card
-and adds the one from the store. The hours stay, colors and reminders are set again.
+The store preparation ZIP has no pairing and cannot connect to this host.
+Do not publish it. A store release needs a separate enrollment flow for
+store-installed copies. Registering a store ID alone does not grant access.

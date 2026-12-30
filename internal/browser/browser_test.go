@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"encoding/binary"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -178,11 +179,77 @@ func TestStopRejectsBadInput(t *testing.T) {
 	}
 }
 
+func testPairing(t *testing.T) string {
+	t.Helper()
+	home := t.TempDir()
+	for _, name := range []string{"HOME", "XDG_CONFIG_HOME", "AppData"} {
+		t.Setenv(name, home)
+	}
+	dir, err := dataDir()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := pair(dir, home); err != nil {
+		t.Fatal(err)
+	}
+	key, err := os.ReadFile(filepath.Join(home, pairingFile))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(key)
+}
+
+func TestNativeRequestsRequirePairingBeforeDispatch(t *testing.T) {
+	key := testPairing(t)
+	var in, out bytes.Buffer
+	frames := []struct {
+		body  string
+		allow bool
+	}{
+		{fmt.Sprintf(`{"action":"status","clientVersion":%q,"extension":%q}`, Version, ExtensionID), false},
+		{fmt.Sprintf(`{"action":"start","clientVersion":%q,"pairToken":%q}`, Version, strings.Repeat("x", 64)), false},
+		{fmt.Sprintf(`{"action":"status","clientVersion":"0.12.2","pairToken":%q}`, key), false},
+		{fmt.Sprintf(`{"action":"exportAll","clientVersion":%q,"pairToken":%q}`, Version, key), true},
+		{`{"action":"exportAll","transfer":{"part":1}}`, false},
+	}
+	for _, frame := range frames {
+		binary.Write(&in, binary.LittleEndian, uint32(len(frame.body)))
+		in.WriteString(frame.body)
+	}
+	calls := 0
+	if err := Serve(&in, &out, func(req Request) (Response, error) {
+		calls++
+		if req.Action != "exportAll" || calls != 1 {
+			t.Fatal("unpaired request reached the service")
+		}
+		return Response{Status: &Status{}}, nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if calls != 1 || bytes.Contains(out.Bytes(), []byte(key)) {
+		t.Fatal("valid request was dropped or pairing was disclosed")
+	}
+	for i, frame := range frames {
+		var reply Response
+		size := binary.LittleEndian.Uint32(out.Next(4))
+		if err := json.Unmarshal(out.Next(int(size)), &reply); err != nil {
+			t.Fatal(err)
+		}
+		if (reply.Status != nil) != frame.allow || (!frame.allow && !strings.Contains(reply.Error, "browser install")) {
+			t.Fatalf("unexpected reply at frame %d", i)
+		}
+	}
+}
+
 func TestServeFraming(t *testing.T) {
 	f := newFixture(t)
 	f.at(0, "08:00")
+	auth := fmt.Sprintf(`"clientVersion":%q,"pairToken":%q`, Version, testPairing(t))
 	var in, out bytes.Buffer
-	for _, body := range []string{`{"action":"start"}`, `not json`, `{"action":"nope"}`} {
+	for _, body := range []string{`{"action":"start",` + auth + "}", `not json`, `{"action":"nope",` + auth + "}"} {
 		binary.Write(&in, binary.LittleEndian, uint32(len(body)))
 		in.WriteString(body)
 	}
@@ -226,5 +293,74 @@ func TestExtensionIDMatchesManifest(t *testing.T) {
 	}
 	if id != ExtensionID {
 		t.Fatalf("manifest gives %s, code has %s", id, ExtensionID)
+	}
+}
+
+func TestStatusRecoversLegacyLongProject(t *testing.T) {
+	f := newFixture(t).at(0, "08:00")
+	id := f.do(Request{Action: "start", Project: "Example"}).Active.ID
+	name := strings.Repeat("x", maxReplyBytes)
+	if err := f.db.SetProject(id, name); err != nil {
+		t.Fatal(err)
+	}
+	status := f.do(Request{Action: "status"})
+	if len(status.Projects) != 0 || status.Active == nil || status.Active.ID != id || status.Active.Project != "" {
+		t.Fatal("oversized project blocked active session status")
+	}
+	saved, err := f.db.GetActiveSession()
+	if err != nil || saved.Project != name {
+		t.Fatal("display changed stored data")
+	}
+}
+
+func TestServeBoundsEncodedReplies(t *testing.T) {
+	var in, out bytes.Buffer
+	body := fmt.Sprintf(`{"clientVersion":%q,"pairToken":%q}`, Version, testPairing(t))
+	for range 3 {
+		in.Write(binary.LittleEndian.AppendUint32(nil, uint32(len(body))))
+		in.WriteString(body)
+	}
+	projects := make([]string, 2500)
+	for i := range projects {
+		projects[i] = fmt.Sprintf("%04d%s", i, strings.Repeat("&", 96))
+	}
+	step := 0
+	err := Serve(&in, &out, func(Request) (Response, error) {
+		step++
+		switch step {
+		case 1:
+			return Response{Status: &Status{Projects: projects, TodaySeconds: 42}}, nil
+		case 2:
+			return Response{Error: strings.Repeat("x", maxReplyBytes)}, nil
+		default:
+			return Response{Status: &Status{TodaySeconds: 23}}, nil
+		}
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := range 3 {
+		var n uint32
+		if err := binary.Read(&out, binary.LittleEndian, &n); err != nil || n > maxReplyBytes {
+			t.Fatalf("frame %d: size %d, %v", i, n, err)
+		}
+		var reply Response
+		if err := json.Unmarshal(out.Next(int(n)), &reply); err != nil || reply.Version != Version {
+			t.Fatalf("frame %d: %v", i, err)
+		}
+		switch i {
+		case 0:
+			if reply.Status == nil || reply.Status.TodaySeconds != 42 || len(reply.Status.Projects) == 0 || reply.Status.Projects[0] != projects[0] {
+				t.Fatal("recent project or totals lost")
+			}
+		case 1:
+			if reply.Error == "" {
+				t.Fatal("missing error for oversized response")
+			}
+		case 2:
+			if reply.Status == nil || reply.Status.TodaySeconds != 23 {
+				t.Fatal("host did not recover")
+			}
+		}
 	}
 }

@@ -28,7 +28,7 @@ and a command for everyone who prefers the terminal.
   <br>
   <img src="docs/images/popup.png" alt="The Kairos popup in three color palettes: today with the End work button, a week with vacation and a holiday, and the totals by project" width="760">
   <br>
-  <sub>Today, your days and your totals, in three of the six color palettes. All hours in these pictures are made up.</sub>
+  <sub>Today, your days and your totals, in three of the six color palettes. All screenshots use fictional projects, hours and time off.</sub>
 </div>
 
 ## What it does
@@ -55,10 +55,11 @@ and a command for everyone who prefers the terminal.
 - **Dashboard** with charts, a calendar, all entries and your usual patterns.
 - **Timesheet to hand in**, to print, save as PDF or open in Excel.
 - **Export** to Markdown, CSV, JSON or HTML, and **import** from a PDF timesheet.
+  Use text PDFs up to 10 MiB and 62 pages. Split dense or slow files into shorter periods.
 
 <div align="center">
   <br>
-  <img src="docs/images/calendar.png" alt="The calendar of a month, with a check mark on every day whose hours are done, a vacation day and Christmas Day" width="760">
+  <img src="docs/images/calendar.png" alt="The calendar of a month, with a check mark on every day that meets its target, a vacation day and Christmas Day" width="760">
 </div>
 
 ## Made for any country
@@ -76,6 +77,13 @@ Holidays that follow the moon, such as Eid, are estimates. The values for a coun
 points, not legal advice: your contract decides.
 
 ## Install
+
+Get the [latest macOS and Linux downloads](https://github.com/sriinnu/kairos/releases/latest).
+On macOS open `Kairos.pkg`. On Linux extract the archive to a private folder under your home directory
+and run `./kairos browser install` there. Follow step 2 below to load the extension.
+The signed Windows installer is [coming soon](https://github.com/sriinnu/kairos/issues/11).
+
+### Build from source
 
 You need [Go](https://go.dev/dl/) 1.26 or later, [Git](https://git-scm.com/downloads), and Chrome or
 Edge 123 or later.
@@ -100,10 +108,21 @@ go build -o kairos ./cmd/kairos
 ./kairos browser install
 ```
 
+Keep the executable and the unpacked extension together. Browser setup checks the
+files and parent folders for links and write access by other users. On macOS
+this includes access control lists (ACLs). If it refuses
+a shared folder, extract a fresh verified copy into a private directory. Back up
+your hours before moving them. Run `kairos browser install` again from the new folder
+and load that copy of the extension. Installation checks the bundled files against
+the program and creates a private pairing in `extension/kairos-pairing.txt`.
+Keep the installed folder private. Share the original download instead.
+
 **2. Add the extension**
 
 Open `chrome://extensions` or `edge://extensions`, turn on **Developer mode**, choose
-**Load unpacked**, and pick the `extension` folder inside `kairos`.
+**Load unpacked**, and pick the `extension` folder inside `kairos`. After an update,
+reload the Kairos card there and check that its version matches the download,
+including the patch number.
 
 **3. Pin Kairos to the toolbar and click it**
 
@@ -130,7 +149,9 @@ Open **Move data** on the dashboard and save everything in one file: hours, leav
 projects, settings and colors. Open the same page on the other computer and choose the file. It
 works between Windows, Mac and Linux, shows you first what will change, and can be undone.
 
-The file isn't encrypted, so keep it to yourself. Kairos excludes API key settings. Keep secrets out of notes and other exported text.
+The file isn't encrypted, so keep it to yourself. Kairos excludes API key settings and the local MCP token. Keep secrets out of notes and other exported text.
+
+Transfers support files up to 16 MiB, project names up to 100 characters and up to [10,000 assistant notes](docs/ai.md#saved-notes). Kairos checks the file and its settings before import. See [transfer limits and recovery](docs/commands.md#another-computer) and [where to keep your data](docs/commands.md#where-everything-is-saved).
 
 ## In the terminal
 
@@ -151,15 +172,19 @@ and settings are in the [command reference](docs/commands.md).
 
 ## Ask about your hours
 
-`kairos ask "Can I leave now?"` answers with a language model, on your computer with Ollama or
-from OpenAI, Claude or Gemini. Set `OPENAI_API_KEY`, `ANTHROPIC_API_KEY` or `GEMINI_API_KEY` for
+`kairos ask "Can I leave now?"` uses Ollama on your computer by default. Local Ollama still
+works over HTTP. For Ollama on another machine, [set an HTTPS address](docs/ai.md#on-your-computer-with-ollama)
+with `kairos setup --interactive`.
+
+For OpenAI, Claude or Gemini, set `OPENAI_API_KEY`, `ANTHROPIC_API_KEY` or `GEMINI_API_KEY` for
 the provider you choose. The environment takes priority over an optional Kairos entry in macOS
 Keychain or Windows Credential Manager. Legacy YAML keys work only with the store disabled.
 Run `kairos config` to see the source without printing the key or contacting a provider.
 See [AI setup and key rotation](docs/ai.md#in-the-cloud).
 
 **Using an assistant plan.** Sign in to your assistant separately, run `kairos mcp start` and
-[connect the assistant to Kairos](docs/ai.md#connect-an-assistant). It can ask for your hours
+[configure the local bearer token](docs/ai.md#connect-an-assistant). Starting in 0.12.3, existing
+clients also need the token. Your assistant can ask for your hours
 through MCP. The `think` tool can also call your configured provider and incur API charges.
 
 - [Claude Code](https://code.claude.com/docs/en/legal-and-compliance) handles its own login and plan.

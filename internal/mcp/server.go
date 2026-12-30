@@ -219,6 +219,8 @@ func (s *Server) registerTools() {
 			"tags":     core.ArrayParam("Tags for search", core.StringParam("tag", nil)),
 			"query":    core.StringParam("Search query", nil),
 
+			"limit":      {"type": "integer", "minimum": 1, "maximum": 100, "description": "Notes to examine per list or search page (default 100)"},
+			"offset":     {"type": "integer", "minimum": 0, "description": "Continue from next_offset, even after an empty search page"},
 			"older_than": core.StringParam("For cleanup: delete memories from before this day, YYYY-MM-DD", nil),
 		}),
 		func(ctx context.Context, args map[string]interface{}) (interface{}, error) {
@@ -241,5 +243,9 @@ func RunServer(db *storage.Database, tr *tracker.Tracker, aiSvc *ai.AIService, p
 	}()
 
 	server := NewServer(db, tr, aiSvc, port)
-	return server.Start(ctx)
+	token, err := localToken()
+	if err != nil {
+		return fmt.Errorf("MCP authentication: %w", err)
+	}
+	return server.Start(ctx, token)
 }

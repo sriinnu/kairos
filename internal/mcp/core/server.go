@@ -8,6 +8,7 @@ package core
 
 import (
 	"context"
+	"crypto/subtle"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -23,11 +24,13 @@ import (
 )
 
 const (
-	modernVersion  = "2026-07-28"
-	newestLegacy   = "2025-11-25"
-	serverName     = "kairos-mcp"
-	serverVersion  = "1.1.0"
-	maxRequestSize = 1 << 20
+	BearerChallenge   = `Bearer realm="Kairos"`
+	modernVersion     = "2026-07-28"
+	newestLegacy      = "2025-11-25"
+	serverName        = "kairos-mcp"
+	serverVersion     = "1.1.0"
+	maxRequestSize    = 1 << 20
+	requestsPerSecond = 60
 
 	// toolsTTL is how long a client may keep the list of tools, which never
 	// changes while the server runs.
@@ -64,6 +67,10 @@ type Server struct {
 	httpServer *http.Server
 	running    bool
 	mu         sync.Mutex
+	slots      chan struct{}
+	budgetMu   sync.Mutex
+	window     time.Time
+	requests   int
 }
 
 // ToolRegistry holds all available MCP tools
@@ -84,6 +91,7 @@ func NewServer(port int) *Server {
 		Port:         port,
 		ToolRegistry: NewToolRegistry(),
 		Hooks:        make(map[string][]Handler),
+		slots:        make(chan struct{}, 4),
 	}
 }
 
@@ -124,21 +132,23 @@ func (s *Server) AddHandler(name, description string, parameters map[string]inte
 	s.Hooks[name] = append(s.Hooks[name], handler)
 }
 
-// Start runs the server until ctx is done. It can only be reached from this
-// computer, because it has no login.
-func (s *Server) Start(ctx context.Context) error {
+// Start serves authenticated requests on loopback until ctx is done.
+func (s *Server) Start(ctx context.Context, token string) error {
+	if token == "" {
+		return errors.New("MCP requires a bearer token")
+	}
 	s.mu.Lock()
 	if s.running {
 		s.mu.Unlock()
 		return fmt.Errorf("server already running")
 	}
-	listeners, err := listenLocal(s.Port)
+	listeners, err := listenLocal(s.Port, net.Listen)
 	if err != nil {
 		s.mu.Unlock()
 		return fmt.Errorf("can't start the MCP server: %w", err)
 	}
 	s.running = true
-	s.httpServer = &http.Server{Handler: s.handler(), ReadHeaderTimeout: 10 * time.Second}
+	s.httpServer = &http.Server{Handler: s.handler(token), ReadHeaderTimeout: 10 * time.Second, ReadTimeout: 30 * time.Second, WriteTimeout: 30 * time.Second}
 	s.mu.Unlock()
 
 	failed := make(chan error, len(listeners))
@@ -158,19 +168,27 @@ func (s *Server) Start(ctx context.Context) error {
 	}
 }
 
-// listenLocal listens on this computer's own addresses. "localhost" can mean
-// either of them, and some computers have no IPv6.
-func listenLocal(port int) ([]net.Listener, error) {
-	first, err := net.Listen("tcp", net.JoinHostPort("127.0.0.1", strconv.Itoa(port)))
+// A client using localhost may send its bearer token to either loopback address.
+// Claim both before serving unless this host has no IPv6 loopback.
+func listenLocal(port int, listen func(string, string) (net.Listener, error)) ([]net.Listener, error) {
+	first, err := listen("tcp4", net.JoinHostPort("127.0.0.1", strconv.Itoa(port)))
 	if err != nil {
 		return nil, err
 	}
-	listeners := []net.Listener{first}
 	port = first.Addr().(*net.TCPAddr).Port
-	if second, err := net.Listen("tcp", net.JoinHostPort("::1", strconv.Itoa(port))); err == nil {
-		listeners = append(listeners, second)
+	second, err := listen("tcp6", net.JoinHostPort("::1", strconv.Itoa(port)))
+	if err == nil {
+		return []net.Listener{first, second}, nil
 	}
-	return listeners, nil
+	if ipv6Unavailable(err) {
+		return []net.Listener{first}, nil
+	}
+	first.Close()
+	return nil, fmt.Errorf("cannot listen on IPv6 loopback: %w", err)
+}
+
+func ipv6Unavailable(err error) bool {
+	return errors.Is(err, familyUnsupported) || errors.Is(err, protocolUnsupported) || errors.Is(err, addressUnavailable)
 }
 
 // Stop gracefully shuts down the server
@@ -190,17 +208,17 @@ func (s *Server) Stop() error {
 	return s.httpServer.Shutdown(ctx)
 }
 
-func (s *Server) handler() http.Handler {
+func (s *Server) handler(token string) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/mcp", s.handleMCP)
 	mux.HandleFunc("/health", s.healthHandler)
-	return localOnly(mux)
+	return localOnly(mux, token)
 }
 
 // localOnly refuses requests that a website sends through the person's browser.
 // Such a page has its own address as the origin, or as the host if it makes its
 // name point to this computer.
-func localOnly(next http.Handler) http.Handler {
+func localOnly(next http.Handler, token string) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if !isLocal("http://" + r.Host) {
 			http.Error(w, "only for programs on this computer", http.StatusForbidden)
@@ -211,6 +229,12 @@ func localOnly(next http.Handler) http.Handler {
 				http.Error(w, "not for websites", http.StatusForbidden)
 				return
 			}
+		}
+		headers := r.Header.Values("Authorization")
+		if token == "" || len(headers) != 1 || subtle.ConstantTimeCompare([]byte(headers[0]), []byte("Bearer "+token)) != 1 {
+			w.Header().Set("WWW-Authenticate", BearerChallenge)
+			http.Error(w, "Kairos MCP token required", http.StatusUnauthorized)
+			return
 		}
 		next.ServeHTTP(w, r)
 	})
@@ -261,6 +285,26 @@ func failure(status, code int, format string, args ...interface{}) MCPResponse {
 	return MCPResponse{Error: &MCPError{Code: code, Message: fmt.Sprintf(format, args...)}, status: status}
 }
 
+// All local clients share one bearer token and one request budget.
+func (s *Server) admit() bool {
+	s.budgetMu.Lock()
+	defer s.budgetMu.Unlock()
+	if time.Since(s.window) >= time.Second {
+		s.window = time.Now()
+		s.requests = 0
+	}
+	if s.requests >= requestsPerSecond {
+		return false
+	}
+	select {
+	case s.slots <- struct{}{}:
+		s.requests++
+		return true
+	default:
+		return false
+	}
+}
+
 func (s *Server) handleMCP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		w.Header().Set("Allow", http.MethodPost)
@@ -268,6 +312,12 @@ func (s *Server) handleMCP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if !s.admit() {
+		w.Header().Set("Retry-After", "1")
+		http.Error(w, "too many MCP requests", http.StatusTooManyRequests)
+		return
+	}
+	defer func() { <-s.slots }()
 	var body json.RawMessage
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxRequestSize)).Decode(&body); err != nil {
 		send(w, nil, failure(http.StatusBadRequest, codeParse, "the request is not valid JSON"))
@@ -475,7 +525,11 @@ func (s *Server) callTool(ctx context.Context, params map[string]interface{}) MC
 	if err != nil {
 		return failure(http.StatusOK, codeInternal, "the result can't be sent: %v", err)
 	}
-	return success(map[string]interface{}{"content": text(string(data)), "structuredContent": result, "isError": false})
+	reply := map[string]any{"content": text(string(data)), "isError": false}
+	if len(data) <= 32<<10 {
+		reply["structuredContent"] = result
+	}
+	return success(reply)
 }
 
 func text(s string) []map[string]string {

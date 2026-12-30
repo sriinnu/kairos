@@ -61,33 +61,17 @@ const REASONS = {
   empty: 'Kairos found the table, but no day with times or leave in it.',
 };
 
-async function wordsOf(file) {
-  const pdf = await import('./vendor/pdf.min.mjs');
-  pdf.GlobalWorkerOptions.workerSrc = 'vendor/pdf.worker.min.mjs';
-  const task = pdf.getDocument({ data: new Uint8Array(await file.arrayBuffer()), verbosity: 0 });
-  try {
-    const sheet = await task.promise;
-    const pages = [];
-    for (let number = 1; number <= sheet.numPages; number++) {
-      const page = await sheet.getPage(number);
-      const { transform } = page.getViewport({ scale: 1 });
-      const { items } = await page.getTextContent();
-      pages.push(items.filter((item) => item.str).map((item) => {
-        const [, , c, d, x, y] = pdf.Util.transform(transform, item.transform);
-        return { text: item.str, x, y, width: item.width, height: item.height || Math.hypot(c, d) };
-      }));
-    }
-    return pages;
-  } finally {
-    await task.destroy();
-  }
-}
-
+let reading = false;
 async function read(file) {
+  if (reading) return;
+  reading = true;
   showError('');
   $('drop-title').textContent = `Reading ${file.name}`;
   try {
-    const pages = await wordsOf(file).catch((error) => {
+    const pdf = await import('./vendor/pdf.min.mjs');
+    pdf.GlobalWorkerOptions.workerSrc = 'vendor/pdf.worker.min.mjs';
+    const pages = await wordsOf(file, pdf).catch((error) => {
+      if (error instanceof TimesheetLimit) throw error;
       throw new Error(error.name === 'PasswordException'
         ? 'This PDF is locked with a password. Save a copy without one and try again.'
         : 'This file can\'t be opened as a PDF.');
@@ -105,6 +89,7 @@ async function read(file) {
     showError(error.message);
   } finally {
     $('drop-title').textContent = 'Choose a PDF or drop it here';
+    reading = false;
     $('file').value = '';
   }
 }

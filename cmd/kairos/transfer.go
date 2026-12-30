@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 
 	"github.com/kairos/internal/config"
+	"github.com/kairos/internal/privatefile"
 	"github.com/kairos/internal/transfer"
 	"github.com/spf13/cobra"
 )
@@ -30,7 +31,7 @@ browser extension. The file isn't encrypted, so keep it to yourself.`,
 		if err != nil {
 			return err
 		}
-		f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+		f, err := privatefile.Create(path)
 		if os.IsExist(err) {
 			return fmt.Errorf("%s exists already; choose another name", path)
 		}
@@ -64,7 +65,7 @@ there is nothing on this computer yet.
 What is here now is always saved to a file first.`,
 	Args: cobra.ExactArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {
-		file, err := os.ReadFile(args[0])
+		file, err := transfer.ReadFile(args[0])
 		if err != nil {
 			return err
 		}

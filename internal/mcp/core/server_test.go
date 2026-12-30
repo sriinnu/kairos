@@ -3,10 +3,12 @@ package core
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -32,7 +34,8 @@ func post(t *testing.T, s *Server, body string, headers ...string) (int, map[str
 		r.Header.Set(headers[i], headers[i+1])
 	}
 	w := httptest.NewRecorder()
-	s.handler().ServeHTTP(w, r)
+	r.Header.Set("Authorization", "Bearer local-test")
+	s.handler("local-test").ServeHTTP(w, r)
 	var reply map[string]interface{}
 	if w.Body.Len() > 0 && strings.HasPrefix(w.Header().Get("Content-Type"), "application/json") {
 		if err := json.Unmarshal(w.Body.Bytes(), &reply); err != nil {
@@ -79,6 +82,41 @@ func TestLegacyProtocol(t *testing.T) {
 	}
 	if status, reply := post(t, s, `{"jsonrpc":"2.0","id":1,"method":"tools/list"}`, "MCP-Protocol-Version", "1999-01-01"); status != 400 || code(reply) != codeUnsupportedVersion {
 		t.Errorf("unknown version: %d %v", status, reply)
+	}
+}
+
+func TestRequestBudget(t *testing.T) {
+	s := newTestServer()
+	const request = `{"jsonrpc":"2.0","id":1,"method":"tools/list"}`
+	for range cap(s.slots) {
+		if !s.admit() {
+			t.Fatal("request denied early")
+		}
+	}
+	if status, _ := post(t, s, request); status != http.StatusTooManyRequests {
+		t.Fatal(status)
+	}
+	for range cap(s.slots) {
+		<-s.slots
+	}
+	s.requests = requestsPerSecond
+	s.window = time.Now()
+	if status, _ := post(t, s, request); status != http.StatusTooManyRequests {
+		t.Fatal(status)
+	}
+	s.window = time.Now().Add(-time.Second)
+	if status, _ := post(t, s, request); status != http.StatusOK || len(s.slots) != 0 {
+		t.Fatal("budget did not recover")
+	}
+}
+
+func TestLargeToolResultSentOnce(t *testing.T) {
+	word := strings.Repeat("x", 33<<10)
+	_, reply := post(t, newTestServer(), `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"echo","arguments":{"word":"`+word+`"}}}`)
+	result := reply["result"].(map[string]any)
+	data, err := json.Marshal(result)
+	if err != nil || result["structuredContent"] != nil || strings.Count(string(data), word) != 1 {
+		t.Fatal("expected one complete copy of the large result")
 	}
 }
 
@@ -164,13 +202,14 @@ func TestOnlyThisComputer(t *testing.T) {
 			r.Header.Set("Origin", c.origin)
 		}
 		w := httptest.NewRecorder()
-		s.handler().ServeHTTP(w, r)
+		r.Header.Set("Authorization", "Bearer local-test")
+		s.handler("local-test").ServeHTTP(w, r)
 		if w.Code != c.want {
 			t.Errorf("host %q, origin %q: %d, want %d", c.host, c.origin, w.Code, c.want)
 		}
 	}
 
-	listeners, err := listenLocal(0)
+	listeners, err := listenLocal(0, net.Listen)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -184,7 +223,91 @@ func TestOnlyThisComputer(t *testing.T) {
 	s.Port = listeners[0].Addr().(*net.TCPAddr).Port
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 	defer cancel()
-	if err := s.Start(ctx); err == nil {
+	if err := s.Start(ctx, "local-test"); err == nil {
 		t.Error("started on a port in use")
+	}
+}
+
+func TestMCPRejectsIPv6Conflict(t *testing.T) {
+	other, err := net.Listen("tcp6", "[::1]:0")
+	if ipv6Unavailable(err) {
+		t.Skipf("IPv6 loopback unavailable: %v", err)
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	port := other.Addr().(*net.TCPAddr).Port
+	listeners, err := listenLocal(port, net.Listen)
+	other.Close()
+	for _, l := range listeners {
+		defer l.Close()
+	}
+	var cause *net.OpError
+	if !errors.As(err, &cause) || cause.Net != "tcp6" || len(listeners) != 0 {
+		t.Fatalf("expected an IPv6 bind error and no listeners, got %v and %d listeners", err, len(listeners))
+	}
+
+	both, err := listenLocal(port, net.Listen)
+	if err != nil {
+		t.Fatalf("failed startup did not release the port: %v", err)
+	}
+	for _, l := range both {
+		defer l.Close()
+	}
+	if len(both) != 2 || both[0].Addr().String() != fmt.Sprintf("127.0.0.1:%d", port) || both[1].Addr().String() != fmt.Sprintf("[::1]:%d", port) {
+		t.Fatal("MCP did not reclaim both loopback addresses on the same port")
+	}
+}
+
+func TestMCPIPv6Fallback(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		cause    error
+		fallback bool
+	}{
+		{"no address family", familyUnsupported, true},
+		{"no protocol", protocolUnsupported, true},
+		{"no loopback address", addressUnavailable, true},
+		{"access denied", os.ErrPermission, false},
+		{"other error", errors.New("unexpected failure"), false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			listeners, err := listenLocal(0, func(network, addr string) (net.Listener, error) {
+				if network == "tcp4" {
+					return net.Listen(network, addr)
+				}
+				return nil, &net.OpError{Op: "listen", Net: network, Err: os.NewSyscallError("bind", tc.cause)}
+			})
+			for _, l := range listeners {
+				defer l.Close()
+			}
+			if tc.fallback {
+				if err != nil || len(listeners) != 1 || !listeners[0].Addr().(*net.TCPAddr).IP.Equal(net.IPv4(127, 0, 0, 1)) {
+					t.Fatalf("expected IPv4 only: %v", err)
+				}
+			} else if !errors.Is(err, tc.cause) || len(listeners) != 0 {
+				t.Fatalf("bind failure was lost: %v", err)
+			}
+		})
+	}
+}
+
+func TestMCPRequiresOneLocalToken(t *testing.T) {
+	s := newTestServer()
+	if err := s.Start(context.Background(), ""); err == nil {
+		t.Fatal("started without a token")
+	}
+	for _, path := range []string{"/mcp", "/health"} {
+		for _, headers := range [][]string{nil, {"Bearer wrong"}, {"Basic local-test"}, {"Bearer local-test", "Bearer local-test"}} {
+			r := httptest.NewRequest(http.MethodPost, "http://127.0.0.1"+path, nil)
+			for _, h := range headers {
+				r.Header.Add("Authorization", h)
+			}
+			w := httptest.NewRecorder()
+			s.handler("local-test").ServeHTTP(w, r)
+			if w.Code != http.StatusUnauthorized || w.Header().Get("WWW-Authenticate") != BearerChallenge || strings.Contains(w.Body.String(), "local-test") {
+				t.Fatalf("%s returned %d for %v", path, w.Code, headers)
+			}
+		}
 	}
 }

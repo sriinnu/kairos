@@ -42,6 +42,13 @@ func (t *Tracker) LimitChoice() (LimitChoice, error) {
 }
 
 func (t *Tracker) SetLimitChoice(c LimitChoice) error {
+	if err := c.check(); err != nil {
+		return err
+	}
+	return t.db.SetPreference(limitsPreference, c)
+}
+
+func (c LimitChoice) check() error {
 	if c.Early < 0 || c.Early > maxEarly {
 		return fmt.Errorf("the hint can come at most %d minutes early", maxEarly)
 	}
@@ -53,7 +60,7 @@ func (t *Tracker) SetLimitChoice(c LimitChoice) error {
 			return err
 		}
 	}
-	return t.db.SetPreference(limitsPreference, c)
+	return nil
 }
 
 // LimitCountry is where the limits of a choice come from, or nil.

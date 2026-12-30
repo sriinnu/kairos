@@ -381,6 +381,65 @@ func TestMissingKeyAndLocalProviderDoNotUseCloud(t *testing.T) {
 	}
 }
 
+func TestSavedOllamaHTTPBlockedBeforeTransport(t *testing.T) {
+	service := NewAIService(&config.Config{
+		AIProvider: config.ProviderOllama, OllamaURL: "http://old.example:11434", OllamaModel: "test",
+	})
+	if err := service.Initialize(); err != nil {
+		t.Fatal(err)
+	}
+	p := service.provider.(*OllamaProvider)
+	p.client.Transport = securityTransport(func(r *http.Request) (*http.Response, error) {
+		t.Errorf("unexpected %s request to remote HTTP server", r.Method)
+		return responseForSecurityTest(200, "{}"), nil
+	})
+	_, probeErr := service.Connect(t.Context())
+	_, askErr := p.Ask(t.Context(), "test", &WorkContext{})
+	for _, err := range []error{probeErr, askErr} {
+		if err == nil || !strings.Contains(err.Error(), "HTTPS") || strings.Contains(err.Error(), "old.example") {
+			t.Errorf("expected safe recovery guidance, got %v", err)
+		}
+	}
+}
+
+func TestOllamaHTTPStaysOnLoopback(t *testing.T) {
+	p := NewOllamaProvider("http://localhost:11434", "test", time.UTC)
+	if p.client.Transport != ollamaLocalTransport || ollamaLocalTransport.Proxy != nil {
+		t.Fatal("local Ollama must use direct loopback connections")
+	}
+	for address, local := range map[string]bool{
+		"127.0.0.1:11434": true, "[::1]:11434": true,
+		"192.0.2.1:11434": false, "[2001:db8::1]:11434": false,
+	} {
+		if err := ollamaLocalDialer.Control("tcp", address, nil); (err == nil) != local {
+			t.Errorf("socket check for %s: %v", address, err)
+		}
+	}
+}
+
+func TestOllamaRemoteHTTPS(t *testing.T) {
+	p := NewOllamaProvider("https://models.example/ollama", "test", time.UTC)
+	if p.client.Transport == ollamaLocalTransport {
+		t.Fatal("HTTPS must allow remote connections")
+	}
+	p.client.Transport = securityTransport(func(r *http.Request) (*http.Response, error) {
+		switch r.URL.String() {
+		case "https://models.example/ollama/api/tags":
+			return responseForSecurityTest(200, `{"models":[{"name":"test"}]}`), nil
+		case "https://models.example/ollama/api/generate":
+			return responseForSecurityTest(200, `{"response":"ok","done":true}`), nil
+		}
+		t.Fatalf("unexpected destination %v", r.URL)
+		return nil, nil
+	})
+	if err := p.probe(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if answer, err := p.Ask(t.Context(), "test", &WorkContext{}); err != nil || answer != "ok" {
+		t.Fatalf("remote HTTPS: %q, %v", answer, err)
+	}
+}
+
 func TestOllamaRefusesCredentialURLs(t *testing.T) {
 	for _, base := range []string{"https://synthetic@local.invalid", "http://localhost:11434?value=synthetic", "file:///tmp/other"} {
 		p := NewOllamaProvider(base, "test", time.UTC)
@@ -394,5 +453,32 @@ func TestOllamaRefusesCredentialURLs(t *testing.T) {
 		if _, err := p.Ask(t.Context(), "test", &WorkContext{}); err == nil || strings.Contains(err.Error(), "synthetic") {
 			t.Fatal("unsafe Ollama generation")
 		}
+	}
+}
+
+func TestOllamaRefusesRedirects(t *testing.T) {
+	for _, code := range []int{301, 302, 303, 307, 308} {
+		t.Run(strconv.Itoa(code), func(t *testing.T) {
+			p := NewOllamaProvider("http://localhost:11434", "test", time.UTC)
+			var requests []string
+			p.client.Transport = securityTransport(func(r *http.Request) (*http.Response, error) {
+				requests = append(requests, r.Method+" "+r.URL.Path)
+				if r.URL.Path == "/redirected" {
+					return responseForSecurityTest(200, `{"models":[],"response":"unexpected"}`), nil
+				}
+				resp := responseForSecurityTest(code, "")
+				resp.Header.Set("Location", "/redirected")
+				return resp, nil
+			})
+			if err := p.probe(t.Context()); err == nil {
+				t.Error("probe accepted a redirect")
+			}
+			if _, err := p.query(t.Context(), "private work"); err == nil {
+				t.Error("generation accepted a redirect")
+			}
+			if got := strings.Join(requests, ", "); got != "GET /api/tags, POST /api/generate" {
+				t.Errorf("requests: %s", got)
+			}
+		})
 	}
 }

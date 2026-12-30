@@ -5,9 +5,13 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net"
 	"net/http"
+	"net/netip"
+	"net/url"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 
 	"github.com/kairos/internal/config"
@@ -286,15 +290,32 @@ type OllamaProvider struct {
 	loc     *time.Location
 }
 
+// Check the resolved socket before connecting, even if localhost was remapped.
+var ollamaLocalDialer = net.Dialer{
+	Control: func(_, address string, _ syscall.RawConn) error {
+		dst, err := netip.ParseAddrPort(address)
+		if err != nil || !dst.Addr().IsLoopback() {
+			return fmt.Errorf("Ollama HTTP requires a loopback connection")
+		}
+		return nil
+	},
+}
+
+var ollamaLocalTransport = &http.Transport{
+	DialContext:     ollamaLocalDialer.DialContext,
+	IdleConnTimeout: 90 * time.Second,
+}
+
 func NewOllamaProvider(baseURL, model string, loc *time.Location) *OllamaProvider {
-	return &OllamaProvider{
-		baseURL: baseURL,
-		model:   model,
-		client: &http.Client{
-			Timeout: 60 * time.Second,
-		},
-		loc: loc,
+	client := &http.Client{Timeout: 60 * time.Second, CheckRedirect: refuseRedirect}
+	if u, err := url.Parse(baseURL); err == nil && u.Scheme == "http" {
+		client.Transport = ollamaLocalTransport
 	}
+	return &OllamaProvider{baseURL: baseURL, model: model, client: client, loc: loc}
+}
+
+func refuseRedirect(*http.Request, []*http.Request) error {
+	return http.ErrUseLastResponse
 }
 
 func (o *OllamaProvider) now() time.Time {

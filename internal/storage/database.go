@@ -3,7 +3,6 @@ package storage
 import (
 	"database/sql"
 	"fmt"
-	"os"
 	"path/filepath"
 	"strings"
 	"time"
@@ -65,9 +64,16 @@ func New(path string, loc *time.Location) (*Database, error) {
 	if loc == nil {
 		loc = time.Local
 	}
-	// Create directory if it doesn't exist
-	if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
-		return nil, fmt.Errorf("failed to create data directory: %w", err)
+	// Pass the exact absolute path we validate to both SQLite drivers.
+	if strings.Contains(path, "?") || strings.HasPrefix(path, "file:") {
+		return nil, fmt.Errorf("expected a database filename, not a SQLite connection string")
+	}
+	path, err := filepath.Abs(path)
+	if err != nil {
+		return nil, err
+	}
+	if err := prepareDatabase(path); err != nil {
+		return nil, fmt.Errorf("cannot protect Kairos data: %w", err)
 	}
 
 	db, err := sql.Open("sqlite3", path)
@@ -76,11 +82,13 @@ func New(path string, loc *time.Location) (*Database, error) {
 	}
 
 	if err := db.Ping(); err != nil {
+		db.Close()
 		return nil, err
 	}
 
 	database := &Database{db: db, loc: loc}
 	if err := database.createTables(); err != nil {
+		db.Close()
 		return nil, err
 	}
 

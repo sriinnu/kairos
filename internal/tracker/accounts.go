@@ -192,7 +192,14 @@ func (t *Tracker) checkAccount(a *Account, now time.Time) error {
 			return fmt.Errorf("the account needs a name")
 		}
 	}
-	if a.Type.BuiltIn() && !slices.Contains(work.LeaveTypes, a.Type) {
+	return a.checkRules(t.db.Location(), now)
+}
+
+func (a *Account) checkRules(loc *time.Location, now time.Time) error {
+	if strings.IndexFunc(a.Name, work.IsDisplayControl) >= 0 {
+		return fmt.Errorf("leave names can't contain control characters")
+	}
+	if !a.Type.Valid() {
 		return fmt.Errorf("there is no leave of the type %q", a.Type)
 	}
 
@@ -215,11 +222,11 @@ func (t *Tracker) checkAccount(a *Account, now time.Time) error {
 	if a.Since == "" {
 		a.Opening, a.Earned = 0, nil
 	} else {
-		since, err := t.parseDay(a.Since)
+		since, err := time.ParseInLocation(dateFormat, a.Since, loc)
 		if err != nil {
-			return err
+			return fmt.Errorf("%q is not a date like 2026-12-31", a.Since)
 		}
-		if since.After(now) {
+		if !now.IsZero() && since.After(now) {
 			return fmt.Errorf("the balance can't start in the future")
 		}
 		if since.Year() < firstAccountYear {

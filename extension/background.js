@@ -1,4 +1,4 @@
-importScripts('clock.js', 'limits.js', 'reminders.js', 'away.js');
+importScripts('connection.js', 'clock.js', 'limits.js', 'reminders.js', 'away.js');
 
 const HOST = 'com.kairos.host';
 // Kairos is asked this often, because work can also be started from the command
@@ -8,7 +8,7 @@ const CHECK_EVERY = 15;
 async function askKairos(request, mayRemind = false) {
   let reply;
   try {
-    reply = await chrome.runtime.sendNativeMessage(HOST, request);
+    reply = await chrome.runtime.sendNativeMessage(HOST, { ...request, ...await nativePairing() });
   } catch (error) {
     // The browser gives no error codes, only these two messages, when Kairos
     // has not been registered or was registered for another extension.
@@ -25,12 +25,10 @@ async function askKairos(request, mayRemind = false) {
   return reply;
 }
 
-// An installer updates the program, a store updates the extension, so one can be
-// ahead. Only the first two numbers matter. Pages show it, see setup.js.
-async function compareVersions(program = '0.0') {
+// A browser can keep running the previous worker after an in-place update.
+async function compareVersions(program = '0.0.0') {
   const { version } = chrome.runtime.getManifest();
-  const number = (text) => text.split('.').slice(0, 2).reduce((sum, part) => sum * 1000 + Number(part), 0);
-  const difference = number(program) - number(version);
+  const difference = program.localeCompare(version, 'en', { numeric: true });
   const behind = difference < 0 ? 'program' : difference > 0 ? 'extension' : '';
   const saved = await chrome.storage.local.get(['behind', 'reloadedFor']);
   if (saved.behind !== behind) await chrome.storage.local.set({ behind });
@@ -77,7 +75,6 @@ async function remind(status, mayShow, suggestions) {
   // The reminder would ask the same thing again.
   if (suggestions.some(({ kind }) => kind === due?.kind)) return;
   if (!due || !mayShow || seen.includes(due.kind)) return;
-  await chrome.storage.local.set({ reminded: { date: status.date, kinds: [...seen, due.kind] } });
   await chrome.notifications.create(due.kind, {
     type: 'basic',
     iconUrl: 'icons/icon-128.png',
@@ -85,6 +82,8 @@ async function remind(status, mayShow, suggestions) {
     message: due.message,
     requireInteraction: due.kind === 'leave',
   });
+  // Afterwards, so that a reminder that couldn't be shown is tried again.
+  await chrome.storage.local.set({ reminded: { date: status.date, kinds: [...seen, due.kind] } });
 }
 
 // Time away. away.js decides what it means.
@@ -146,7 +145,6 @@ async function askAway(suggestions, due, mayShow) {
   const { away } = await chrome.storage.local.get('away');
   const question = suggestions.findLast(({ kind, key }) => !away.asked?.includes(key) && (kind !== 'start' || due?.kind === 'start'));
   if (!question || !mayShow) return false;
-  await markAsked(question.key);
   // One at a time. The Today tab has the others.
   for (const id of shown) await chrome.notifications.clear(id);
   await chrome.notifications.create(AWAY + question.key, {
@@ -157,6 +155,7 @@ async function askAway(suggestions, due, mayShow) {
     buttons: [{ title: question.yes }, { title: question.no }],
     requireInteraction: true,
   });
+  await markAsked(question.key);
   return true;
 }
 
@@ -217,17 +216,35 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
   return true;
 });
 
-async function refresh() {
+// A worker that Chrome has just stopped, such as at a reload, can still run for a
+// moment, and all its calls end with this error. The next worker takes over.
+const stopped = (error) => error?.message === 'No SW';
+self.addEventListener('unhandledrejection', (event) => {
+  if (stopped(event.reason)) event.preventDefault();
+});
+
+// Tries once more, in case Chrome didn't know the worker yet.
+async function retried(step) {
+  try {
+    return await step();
+  } catch (error) {
+    if (!stopped(error)) throw error;
+    await new Promise((resolve) => setTimeout(resolve, 1000));
+    return step();
+  }
+}
+
+const refresh = () => retried(async () => {
   const reply = await askKairos({ action: 'status' }, true);
   if (reply.version) await catchUp(reply.version);
-}
+});
 chrome.alarms.onAlarm.addListener(async ({ name }) => {
   if (name !== 'use' || await noteUse(await currentUse())) await refresh();
 });
 // An alarm may be lost when the browser restarts.
-(async () => {
+retried(async () => {
   if (!await chrome.alarms.get('check')) await chrome.alarms.create('check', { periodInMinutes: CHECK_EVERY });
-})();
+});
 chrome.runtime.onStartup.addListener(async () => {
   await noteUse(await currentUse(), true);
   await refresh();

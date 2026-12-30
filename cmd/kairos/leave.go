@@ -92,7 +92,7 @@ func recordLeave(cmd *cobra.Command, leaveType work.LeaveType, args []string) er
 	if len(entries) > 1 {
 		when = fmt.Sprintf("%s - %s, %d work days", first.Date.Format("Mon, Jan 2 2006"), last.Date.Format("Mon, Jan 2 2006"), len(entries))
 	}
-	fmt.Printf("%s recorded: %s (%.2fh)\n", leaveType.Label(), when, total)
+	fmt.Printf("%s recorded: %s (%.2fh)\n", terminalText(leaveType.Label()), when, total)
 	return printLeft(leaveType)
 }
 
@@ -138,7 +138,7 @@ var leaveCmd = &cobra.Command{
 		hours := make(map[work.LeaveType]float64)
 		today := now.Format("2006-01-02")
 		for _, e := range entries {
-			fmt.Printf("  %s  %s  %s%s\n", e.ID[:8], e.Date.Format("Mon 2006-01-02"), describeLeave(e), noteSuffix(e.Note))
+			fmt.Printf("  %s  %s  %s%s\n", shortID(e.ID), e.Date.Format("Mon 2006-01-02"), describeLeave(e), noteSuffix(e.Note))
 			hours[e.Type] += e.Hours()
 			if e.Date.Format("2006-01-02") > today {
 				planned[e.Type] += trackerService.LeaveDays(e)
@@ -157,7 +157,7 @@ var leaveCmd = &cobra.Command{
 			}
 		}
 		for _, t := range types {
-			line := fmt.Sprintf("%-11s taken %s, planned %s days (%.2fh)", t.Label()+":", formatDays(taken[t]), formatDays(planned[t]), hours[t])
+			line := fmt.Sprintf("%-11s taken %s, planned %s days (%.2fh)", terminalText(t.Label())+":", formatDays(taken[t]), formatDays(planned[t]), hours[t])
 			if t == work.LeaveVacation && cfg.VacationDays > 0 && trackerService.Account(t) == nil {
 				line += fmt.Sprintf(" | %s of %s days left", formatDays(cfg.VacationDays-taken[t]-planned[t]), formatDays(cfg.VacationDays))
 			}
@@ -214,15 +214,15 @@ func parseLeaveDate(s string) (time.Time, error) {
 
 func describeLeave(e storage.LeaveEntry) string {
 	if e.Timed() {
-		return fmt.Sprintf("%s %s - %s, %.2fh", e.Type.Label(), e.Start, e.End, e.Hours())
+		return fmt.Sprintf("%s %s - %s, %.2fh", terminalText(e.Type.Label()), terminalText(e.Start), terminalText(e.End), e.Hours())
 	}
 	if e.FullDay {
-		return fmt.Sprintf("%s, full day (%.2fh)", e.Type.Label(), e.Hours())
+		return fmt.Sprintf("%s, full day (%.2fh)", terminalText(e.Type.Label()), e.Hours())
 	}
 	if e.Minutes < e.Booked {
-		return fmt.Sprintf("%s, %.2fh of %.2fh, the rest was worked", e.Type.Label(), e.Hours(), float64(e.Booked)/60)
+		return fmt.Sprintf("%s, %.2fh of %.2fh, the rest was worked", terminalText(e.Type.Label()), e.Hours(), float64(e.Booked)/60)
 	}
-	return fmt.Sprintf("%s, %.2fh", e.Type.Label(), e.Hours())
+	return fmt.Sprintf("%s, %.2fh", terminalText(e.Type.Label()), e.Hours())
 }
 
 // leaveSuffix describes a day's leave for the end of a status line.
@@ -238,7 +238,7 @@ func noteSuffix(note string) string {
 	if note == "" {
 		return ""
 	}
-	return " - " + note
+	return " - " + terminalText(note)
 }
 
 func formatDays(days float64) string {

@@ -8,9 +8,6 @@ import (
 	"github.com/kairos/internal/storage"
 )
 
-// maxReplyBytes is the longest answer a browser accepts from a native program.
-const maxReplyBytes = 1024 * 1024
-
 func TestDashboardListsEveryDay(t *testing.T) {
 	f := newFixture(t)
 	f.add(-1, "08:00", "12:00", 0)

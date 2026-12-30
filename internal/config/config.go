@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/netip"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -582,10 +583,17 @@ func (c *Config) IsConfigured() bool {
 	return false
 }
 
-// CheckOllamaURL accepts local or remote base addresses without embedded credentials.
+// CheckOllamaURL also applies to addresses saved before remote HTTPS was required.
 func CheckOllamaURL(address string) error {
-	if u, err := url.Parse(address); err != nil || u.Hostname() == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || (u.Scheme != "http" && u.Scheme != "https") {
+	u, err := url.Parse(address)
+	if err != nil || u.Hostname() == "" || u.User != nil || strings.ContainsAny(address, "?#") || (u.Scheme != "http" && u.Scheme != "https") {
 		return fmt.Errorf("enter an address like http://localhost:11434 without credentials, query or fragment")
+	}
+	if u.Scheme == "http" && !strings.EqualFold(u.Hostname(), "localhost") {
+		ip, err := netip.ParseAddr(u.Hostname())
+		if err != nil || !ip.IsLoopback() {
+			return fmt.Errorf("remote Ollama requires HTTPS. Set the address with kairos setup --interactive")
+		}
 	}
 	return nil
 }

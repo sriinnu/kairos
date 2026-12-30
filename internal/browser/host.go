@@ -16,6 +16,9 @@ import (
 // many years comes in one message.
 const maxMessageBytes = 64 * 1024 * 1024
 
+// Native messaging limits host replies to 1 MiB, including JSON escaping.
+const maxReplyBytes = 1 << 20
+
 // Request is one message from the extension.
 type Request struct {
 	Action       string   `json:"action"`
@@ -103,18 +106,26 @@ func Serve(in io.Reader, out io.Writer, handle func(Request) (Response, error)) 
 			return err
 		}
 
-		var req Request
+		var req struct {
+			Request
+			ClientVersion string `json:"clientVersion"`
+			PairToken     string `json:"pairToken"`
+		}
 		var res Response
 		err := json.Unmarshal(body, &req)
 		if err == nil {
-			res, err = handle(req)
+			// Check every frame so reinstalling or disconnecting also revokes open ports.
+			if req.ClientVersion != Version || !paired(req.PairToken) {
+				err = fmt.Errorf("Run kairos browser install from the latest Kairos folder and reload its extension")
+			} else {
+				res, err = handle(req.Request)
+			}
 		}
 		if err != nil {
 			res = Response{Error: err.Error()}
 		}
 
-		res.Version = Version
-		reply, err := json.Marshal(res)
+		reply, err := encodeReply(res)
 		if err != nil {
 			return err
 		}
@@ -123,6 +134,27 @@ func Serve(in io.Reader, out io.Writer, handle func(Request) (Response, error)) 
 			return err
 		}
 	}
+}
+
+func encodeReply(res Response) ([]byte, error) {
+	res.Version = Version
+	reply, err := json.Marshal(res)
+	if err != nil || len(reply) <= maxReplyBytes {
+		return reply, err
+	}
+	// Limit suggestions to recent projects without changing the saved names.
+	if res.Status != nil {
+		status := *res.Status
+		res.Status = &status
+		for len(status.Projects) > 0 {
+			status.Projects = status.Projects[:len(status.Projects)/2]
+			reply, err = json.Marshal(res)
+			if err != nil || len(reply) <= maxReplyBytes {
+				return reply, err
+			}
+		}
+	}
+	return json.Marshal(Response{Version: Version, Error: "This reply is too large for the browser. Use the Kairos CLI to review your data."})
 }
 
 // Handle runs one request. Every answer that can change the totals carries the

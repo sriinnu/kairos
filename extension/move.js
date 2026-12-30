@@ -56,9 +56,26 @@ async function run(button, step) {
 
 // What the browser keeps itself
 
+function portableSettings({ reminders, timesheetCodes, lunch, sheet }) {
+  const clean = {};
+  const record = (value) => value && typeof value === 'object' && !Array.isArray(value);
+  if (record(sheet)) clean.sheet = sheetOptions(sheet);
+  if (record(reminders)) {
+    const keys = ['leave', 'start', 'end', 'limit', 'away'];
+    clean.reminders = Object.fromEntries(keys.filter((key) => typeof reminders[key] === 'boolean').map((key) => [key, reminders[key]]));
+  }
+  if (record(timesheetCodes)) {
+    clean.timesheetCodes = Object.fromEntries(Object.entries(timesheetCodes).filter(([, kind]) => typeof kind === 'string'));
+  }
+  if (record(lunch) && typeof lunch.id === 'string' && Number.isInteger(lunch.minutes) && lunch.minutes >= 0 && lunch.minutes <= 1440) {
+    clean.lunch = { id: lunch.id, minutes: lunch.minutes };
+  }
+  return clean;
+}
+
 async function browserData() {
-  const { reminders, timesheetCodes, lunch, sheet } = await chrome.storage.local.get(['reminders', 'timesheetCodes', 'lunch', 'sheet']);
-  return { theme: localStorage.theme, palette: localStorage.palette, panel: localStorage.panel, reminders, timesheetCodes, lunch, sheet };
+  const saved = await chrome.storage.local.get(['reminders', 'timesheetCodes', 'lunch', 'sheet']);
+  return { theme: localStorage.theme, palette: localStorage.palette, panel: localStorage.panel, ...portableSettings(saved) };
 }
 
 async function keepBrowserData(data) {
@@ -71,8 +88,9 @@ async function keepBrowserData(data) {
   keep('palette', PALETTES);
   keep('panel', ['light', 'dark']);
   applyTheme();
+  const clean = portableSettings(data);
   for (const name of ['reminders', 'timesheetCodes', 'lunch', 'sheet']) {
-    if (data[name] && typeof data[name] === 'object') await chrome.storage.local.set({ [name]: data[name] });
+    if (clean[name]) await chrome.storage.local.set({ [name]: clean[name] });
     else await chrome.storage.local.remove(name);
   }
 }
@@ -83,6 +101,7 @@ async function keepBrowserData(data) {
 // one connection.
 async function readExport() {
   const browser = await browserData();
+  const pairing = await nativePairing();
   const port = chrome.runtime.connectNative(HOST);
   try {
     const pieces = [];
@@ -96,7 +115,7 @@ async function readExport() {
           port.onDisconnect.removeListener(closed);
           resolve(message);
         });
-        port.postMessage({ action: 'exportAll', transfer: { part, browser } });
+        port.postMessage({ action: 'exportAll', transfer: { part, browser }, ...pairing });
       });
       ({ name, parts } = checked(reply).exportPart);
       pieces.push(Uint8Array.from(atob(reply.exportPart.data), (letter) => letter.charCodeAt(0)));
@@ -142,9 +161,13 @@ function side(title, totals, className) {
 }
 
 async function read(chosen) {
+  if ($('file').disabled) return;
   await run($('file'), async () => {
-    file = await chosen.text();
-    const { preview } = await ask({ action: 'previewAll', transfer: { file } });
+    file = undefined;
+    if (chosen.size > 16 * 1024 * 1024) throw new Error('Choose a Kairos transfer file of at most 16 MiB.');
+    const text = await chosen.text();
+    const { preview } = await ask({ action: 'previewAll', transfer: { file: text } });
+    file = text;
     const { created, merge, empty } = preview;
     $('source').textContent = `${chosen.name}, saved on ${formatDate(created.slice(0, 10))} at ${clockOf(created)}`;
     $('sides').replaceChildren(side('Worked, in the file', preview.file, 'on-panel'), ...empty ? [] : [side('Worked, on this computer', preview.here, '')]);

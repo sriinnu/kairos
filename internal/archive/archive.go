@@ -9,6 +9,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/kairos/internal/privatefile"
+	"github.com/kairos/internal/report"
 	"github.com/kairos/internal/storage"
 	"github.com/kairos/internal/work"
 )
@@ -87,6 +89,9 @@ func (a *Archiver) ArchiveMonth(year int, month time.Month, cleanDB bool) error 
 		return fmt.Errorf("no sessions found for %s %d", month, year)
 	}
 
+	if err := privatefile.Dir(a.historyPath); err != nil {
+		return fmt.Errorf("failed to protect history directory: %w", err)
+	}
 	filePath := filepath.Join(a.historyPath, fmt.Sprintf("%d-%02d.md", year, month))
 	if old, err := os.ReadFile(filePath); err == nil && strings.Contains(string(old), removedMark) {
 		return fmt.Errorf("%s holds sessions that are no longer in the database, so it isn't replaced. Rename it first to archive %s %d again",
@@ -113,34 +118,18 @@ func (a *Archiver) ArchiveMonth(year int, month time.Month, cleanDB bool) error 
 
 	markdown := a.generateMarkdown(summary)
 
-	if err := os.MkdirAll(a.historyPath, 0755); err != nil {
-		return fmt.Errorf("failed to create history directory: %w", err)
-	}
 	if !cleanDB || len(ids) == 0 {
-		return writeFile(filePath, markdown)
+		return privatefile.Write(filePath, markdown)
 	}
 
 	// Leave stays in the database, because yearly totals need it. The mark is
 	// written first, so that the file is never without it once the sessions are gone.
 	marked := markdown + fmt.Sprintf("\n%s%s*\n", removedMark, time.Now().In(loc).Format("2006-01-02 15:04"))
-	if err := writeFile(filePath, marked); err != nil {
+	if err := privatefile.Write(filePath, marked); err != nil {
 		return err
 	}
 	if err := a.db.DeleteSessions(ids); err != nil {
-		return errors.Join(fmt.Errorf("failed to clean database: %w", err), writeFile(filePath, markdown))
-	}
-	return nil
-}
-
-// writeFile replaces a file at once, so that it is never half written.
-func writeFile(path, content string) error {
-	part := path + ".part"
-	defer os.Remove(part)
-	if err := os.WriteFile(part, []byte(content), 0644); err != nil {
-		return fmt.Errorf("failed to write archive: %w", err)
-	}
-	if err := os.Rename(part, path); err != nil {
-		return fmt.Errorf("failed to write archive: %w", err)
+		return errors.Join(fmt.Errorf("failed to clean database: %w", err), privatefile.Write(filePath, markdown))
 	}
 	return nil
 }
@@ -237,11 +226,11 @@ func (a *Archiver) generateMarkdown(summary *MonthSummary) string {
 
 	for _, s := range summary.Sessions {
 		if s.EndTime == "" {
-			sb.WriteString(fmt.Sprintf("| %s | %s | not ended | | | %s | %s |\n", s.Date, s.StartTime, cell(s.Project), cell(s.Note)))
+			sb.WriteString(fmt.Sprintf("| %s | %s | not ended | | | %s | %s |\n", s.Date, s.StartTime, report.MarkdownCell(s.Project), report.MarkdownCell(s.Note)))
 			continue
 		}
 		sb.WriteString(fmt.Sprintf("| %s | %s | %s | %.2f | %dm | %s | %s |\n",
-			s.Date, s.StartTime, s.EndTime, s.Hours, s.BreakMinutes, cell(s.Project), cell(s.Note)))
+			s.Date, s.StartTime, s.EndTime, s.Hours, s.BreakMinutes, report.MarkdownCell(s.Project), report.MarkdownCell(s.Note)))
 	}
 	sb.WriteString("\n")
 
@@ -268,7 +257,7 @@ func (a *Archiver) generateMarkdown(summary *MonthSummary) string {
 			if e.Timed() {
 				when = e.Start + " - " + e.End
 			}
-			sb.WriteString(fmt.Sprintf("| %s | %s | %s | %.2f | %s |\n", e.Date.Format("2006-01-02"), e.Type.Label(), when, e.Hours(), cell(e.Note)))
+			sb.WriteString(fmt.Sprintf("| %s | %s | %s | %.2f | %s |\n", e.Date.Format("2006-01-02"), report.MarkdownCell(e.Type.Label()), report.MarkdownCell(when), e.Hours(), report.MarkdownCell(e.Note)))
 		}
 		sb.WriteString("\n")
 	}
@@ -277,11 +266,6 @@ func (a *Archiver) generateMarkdown(summary *MonthSummary) string {
 	sb.WriteString(fmt.Sprintf("---\n*Archived: %s*\n", time.Now().In(a.db.Location()).Format("2006-01-02 15:04")))
 
 	return sb.String()
-}
-
-// cell keeps text in one cell of a table.
-func cell(text string) string {
-	return strings.NewReplacer("|", "\\|", "\r\n", " ", "\n", " ", "\r", " ").Replace(text)
 }
 
 // AutoArchivePastMonths archives all complete months older than current
